@@ -1,0 +1,28 @@
+syntax = "proto3";
+import "google/protobuf/struct.proto";
+
+package sentiment;
+
+option java_multiple_files = true;
+option java_package = "com.company.oe.topic";
+option java_outer_classname = "SentimentProto";
+
+service SentimentService {
+  rpc AnalyzeSentiment (FlinkEvent) returns (SentimentOutput);
+}
+
+// Uniform FlinkEvent — same as all other services
+message FlinkEvent {
+  string correlation_id = 1;
+  string user_id = 2;
+  repeated string user_roles = 3;
+  string raw_query = 4;
+  string label_type = 5;
+ google.protobuf.Struct metadata = 6; 
+ }
+
+message SentimentOutput {
+  string correlation_id = 1;
+  string overall_sentiment = 2;
+  float confidence_score = 3;
+}

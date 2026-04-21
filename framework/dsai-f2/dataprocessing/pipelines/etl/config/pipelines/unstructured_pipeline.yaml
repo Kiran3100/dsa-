@@ -1,0 +1,52 @@
+# ==========================================================
+# UNSTRUCTURED DATA PIPELINE (Pattern 6)
+# ----------------------------------------------------------
+# Purpose: Processing Non-Tabular Data (Images/PDFs/Text).
+# Developer Note: 
+# - Use this for AI/ML readiness (OCR, Text Extraction, Embeddings).
+# - This pipeline often interacts with external AI services.
+# ==========================================================
+
+pipeline_name: "unstructured_pipeline"
+
+stages:
+  - name: "ingestion_stage"            # Reads raw files from S3/Ozone/Blob Storage
+    params:
+      source_path: "s3://raw-zone/unstructured-uploads/"
+      file_type: "binary"
+
+  - name: "file_format_validator"      # Checks if file is PDF/PNG before processing
+    params:
+      allowed_formats: ["pdf", "png", "jpg"]
+
+  - name: "virus_scan"                 # Security Check (Gatekeeper)
+    params:
+      quarantine_path: "s3://quarantine/infected-files/"
+
+  - name: "external_api_enrichment_stage" 
+    # 💡 Call OCR (for PDFs) or Object Detection (for Images)
+    # Config in Job: API Endpoint, API Key, Model Name
+    params:
+      api_type: "OCR_SERVICE"
+      api_endpoint: "https://ai-vision.api.internal/extract"
+      model_name: "layout-parser-v2"
+      api_key_secret: "ai_service_key"
+
+  - name: "json_flatten_stage"         # Parses the JSON response received from AI APIs
+    params:
+      source_column: "api_response"
+      flatten_level: "deep"
+
+  - name: "derived_column_stage"       # Extract specific tags or metadata from AI response
+    params:
+      extract_fields: ["invoice_number", "total_amount", "vendor_name"]
+
+  - name: "quality_metrics_stage"      # Checks if extraction confidence is above threshold
+    params:
+      min_confidence_score: 0.85
+      alert_on_failure: true
+
+  - name: "silver_writer_stage"        # Saves metadata and file references to Silver Delta table
+    params:
+      table_name: "silver.unstructured_ai_features"
+      partition_by: "processing_date"

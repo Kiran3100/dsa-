@@ -1,0 +1,44 @@
+syntax = "proto3";
+import "google/protobuf/struct.proto";
+
+package guardrail;
+
+option java_multiple_files = true;
+option java_package = "com.company.oe.guardrail";
+option java_outer_classname = "GuardrailProto";
+
+service GuardrailService {
+  rpc CheckGuardrails (GuardrailRequest) returns (GuardrailResponse);
+}
+
+// GuardrailRequest:Contains input data for validation
+message GuardrailRequest {
+  string correlation_id = 1;
+  string user_id = 2;
+  string raw_query = 3;
+}
+
+// Represents the result of an individual guardrail check
+message GuardrailResult {
+  string guardrail = 1;
+  google.protobuf.Struct result = 2;
+}
+
+message LLMInfo {
+  string provider = 1;
+  string model = 2;
+  google.protobuf.Struct usage = 3;
+  string error = 4;
+}
+//Contains validation outcome and metadata
+message GuardrailResponse {
+  string correlation_id = 1;
+  bool allowed = 2;
+  string response = 3;
+  string reason = 4;
+  string message = 5;
+  repeated google.protobuf.Struct issues = 6;
+  repeated GuardrailResult guardrail_results = 7;
+  string blocked_by = 8;
+  LLMInfo llm_info = 9;
+}

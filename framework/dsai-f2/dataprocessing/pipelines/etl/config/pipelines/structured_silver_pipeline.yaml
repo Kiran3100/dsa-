@@ -1,0 +1,20 @@
+# STRUCTURED SILVER PIPELINE (Pattern 2)
+
+pipeline_name: "structured_silver_pipeline"
+
+stages:
+    - bronze_reader
+
+    - null_handler_stage:
+        required_columns:
+          - id
+          - customer_name
+          - product_name
+        fill_columns:
+          amount: 0
+        bad_records_connection: silver_data_s3
+        bad_records_path: bad_records/orders
+
+    - duplicate_removal
+
+    - silver_writer_stage  

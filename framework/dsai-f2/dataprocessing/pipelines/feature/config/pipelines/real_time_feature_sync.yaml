@@ -1,0 +1,7 @@
+pipeline_id: "online_only_flow"
+
+sequence:
+  - step: "transformation"
+    processor: "dynamic_feature_processor"
+  - step: "output_online"
+    processor: "redis_online_sink"

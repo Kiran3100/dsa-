@@ -1,0 +1,22 @@
+job_name: orders_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  type: file
+  connection: raw_data_s3
+  path: orders
+  format: delta
+
+pipeline: structured_silver_pipeline
+
+target:
+  connection: silver_data_s3
+  path: orders_clean
+  format: delta
+  write_options:
+    mode: overwrite

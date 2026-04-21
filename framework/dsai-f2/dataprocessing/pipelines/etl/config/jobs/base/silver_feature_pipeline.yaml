@@ -1,0 +1,34 @@
+# config/pipelines/silver_feature_pipeline.yaml
+pipeline:
+  name: silver_feature_pipeline
+  layer: silver
+  engine: spark
+  type: batch
+
+execution:
+  retry_count: 2
+  retry_delay_seconds: 30
+  fail_fast: true
+
+stages:
+  - "{{source_stage}}"       # multi-table reader stage
+  - cast_types
+  - clean_nulls
+  - join_tables
+  - audit_columns
+  - silver_writer
+
+stage_params:
+  cast_types:
+    strategy: config_driven   # types declared per-job in stage_params
+
+  clean_nulls:
+    strategy: drop_rows
+    subset_columns: []        # override per-job
+
+  silver_writer:
+    format: delta
+    mode: overwrite
+    merge_schema: true
+    partition_by:
+      - ingestion_date

@@ -1,0 +1,34 @@
+# ==========================================================
+# Base JDBC Source Configuration Template
+# ----------------------------------------------------------
+# Used for reading structured data from relational databases.
+# Supports MySQL, Postgres, Oracle, SQL Server, etc.
+#
+# To create new DB source:
+# 1. Copy this file
+# 2. Rename (example: mysql_orders.yaml)
+# 3. Update connection and query details
+# ==========================================================
+
+source_type: "jdbc"   # Do not change (must match source factory)
+
+connection:
+  driver: "com.mysql.cj.jdbc.Driver"   # JDBC driver class
+  url: "jdbc:mysql://localhost:3306/ecommerce"  # DB connection URL
+  username: "root"
+  password: "password"
+
+read:
+  # Choose ONE of below options:
+
+  table: "orders"   # Direct table read
+  # OR
+  # query: "SELECT * FROM orders WHERE updated_at >= CURRENT_DATE - INTERVAL 1 DAY"
+
+  fetch_size: 1000   # Number of rows per batch
+
+options:
+  partition_column: "id"   # Optional (for parallel read)
+  lower_bound: 1
+  upper_bound: 100000
+  num_partitions: 4

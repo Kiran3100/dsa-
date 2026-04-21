@@ -1,0 +1,50 @@
+# ==========================================================
+# BRONZE JOB — purchased_order.xlsx
+# ----------------------------------------------------------
+# Source      : purchased_order.xlsx (local / S3)
+# Stage       : excel_ingestion (reuse)
+# Target      : bronze/orders  (Delta)
+# Layer       : Bronze
+# Feature Group: Pricing & Elasticity — Demand Signals
+# ==========================================================
+
+job:
+  name: orders_bronze_job
+  environment: dev
+  tags: [bronze, ingestion, excel, orders, demand, pricing, elasticity]
+
+pipeline: bronze_ingestion_pipeline
+engine: spark
+source_stage: excel_ingestion
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  source: local_excel
+  target: raw_data_s3
+
+source:
+  connection: local_excel
+  path: "purchased_order.xlsx"
+  sheet_name: "Sheet1"
+  skip_rows: 0
+  header_row: 0
+
+target:
+  connection: raw_data_s3
+  format: delta
+  path: orders
+  write_options:
+    mode: append
+    merge_schema: true
+    partition_by:
+      - ingestion_date
+
+stage_params:
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: bronze_ingestion_pipeline
+      source_system: orders_excel
+      source_file: "purchased_order.xlsx"

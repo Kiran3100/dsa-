@@ -1,0 +1,12 @@
+# QA Environment Configuration
+# Environment-specific overrides for Spark and storage configuration.
+# Loaded after base_config.yaml and overrides global defaults.
+
+spark:
+  app_name: "DS_AI_Pipeline_QA"
+  master: "spark://qa-master:7077"
+
+storage:
+  base_path: "/tmp/datalake/qa"
+  bronze_path: "/tmp/datalake/qa/bronze"
+  silver_path: "/tmp/datalake/qa/silver"

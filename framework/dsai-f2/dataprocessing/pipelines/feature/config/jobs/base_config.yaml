@@ -1,0 +1,147 @@
+# ==========================================================
+# BASE CONFIG — DSAI Feature Pipeline
+# Location: config/base_config.yaml
+# ==========================================================
+#
+# THIS IS A GLOBAL DEFAULT FILE — NOT A PIPELINE DEFINITION.
+# It provides Spark settings, validation thresholds, and sink defaults.
+# It must NOT define a stages: block.
+#
+# WHY stages: WAS REMOVED:
+#   base_config.yaml previously had:
+#     stages:
+#       - name: data_health_check
+#         type: stats_validator
+#       - name: feature_assembly
+#         type: feature_assembler
+#
+#   FeatureConfigLoader merges all loaded YAMLs. When base_config.yaml
+#   defines stages:, those become the starting value of full_config["stages"].
+#   If the pipeline YAML's stages block is merged with dict.update(), it
+#   REPLACES this list — but only if it loads AFTER base_config.
+#   If for any reason the merge order is different or the pipeline stages
+#   key is not present yet, the base_config stages win and run first.
+#
+#   This caused:
+#     Stage 1: data_health_check (stats_validator) — df = None (no upstream)
+#     stats_validator.process(None) → returns None
+#     feature_executor raises: "Stage returned None instead of DataFrame"
+#
+#   FIX: Stages belong ONLY in pipeline YAMLs (pricing_feature_pipeline.yaml).
+#   base_config.yaml is a global defaults file and must not define stages.
+#
+# S3A ENDPOINT FIX:
+#   http://localhost:9878  (NOT ozone-s3g:9878 — only resolves inside Docker)
+#   Spark runs on Windows host → must use localhost + mapped port.
+# ==========================================================
+
+#   python -m src.feature_launcher --job pricing_job --env dev
+# ==========================================================
+
+# ── Job Identity ──────────────────────────────────────────────────────────────
+job:
+  name:        pricing_job
+  description: "Gold layer feature engineering for Dynamic Pricing Engine"
+  environment: dev
+  version:     "1.0"
+  tags:
+    - gold
+    - feature-engineering
+    - pricing
+    - dynamic-pricing
+
+# ── Pipeline Reference ─────────────────────────────────────────────────────────
+# The launcher reads this key and loads:
+#   config/pipelines/pricing_feature_pipeline.yaml
+# That file defines all 10 stages and their default params.
+pipeline: pricing_feature_pipeline
+
+# ── Engine ─────────────────────────────────────────────────────────────────────
+engine: spark
+
+# ── Base Config Extension ──────────────────────────────────────────────────────
+extends: "base_config.yaml"
+
+
+
+metadata:
+  version: "1.0"
+  owner: "dsai_platform_team"
+
+spark_defaults:
+  app_name:  "DSAI_Feature_Job"
+  master:    "local[*]"
+  log_level: "WARN"
+
+  configs:
+
+    # ── Delta Lake ─────────────────────────────────────────────────────────
+    spark.sql.extensions: "io.delta.sql.DeltaSparkSessionExtension"
+    spark.sql.catalog.spark_catalog: "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+    spark.databricks.delta.schema.autoMerge.enabled: "true"
+
+    # ── Performance ────────────────────────────────────────────────────────
+    spark.sql.shuffle.partitions: "8"
+    spark.sql.adaptive.enabled:   "true"
+    spark.driver.memory:          "4g"
+
+    # ── Ozone S3A: Credentials ────────────────────────────────────────────
+    fs.s3a.access.key: "ozone_access"
+    fs.s3a.secret.key: "ozone_secret"
+
+    # ── Ozone S3A: Endpoint ───────────────────────────────────────────────
+    # localhost:9878 = port mapped from ozone-s3g container in docker-compose
+    # Use this when Spark runs on Windows host (outside Docker network)
+    fs.s3a.endpoint: "http://localhost:9878"
+
+    # ── Ozone S3A: Credential provider (THE critical fix) ─────────────────
+    # Default chain first provider = TemporaryAWSCredentialsProvider
+    # → throws HARD exception on non-EC2 → aborts chain → NoAuthException
+    # SimpleAWSCredentialsProvider reads fs.s3a.access.key + secret.key directly
+    fs.s3a.aws.credentials.provider: "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
+
+    # ── Ozone S3A: 403 fixes ──────────────────────────────────────────────
+    # Without region: hadoop-aws calls getBucketRegion() → Ozone returns 403
+    fs.s3a.endpoint.region: "us-east-1"
+    # Without probe=0: hadoop-aws probes bucket existence → Ozone returns 403
+    fs.s3a.bucket.probe:    "0"
+
+    # ── Ozone S3A: Connection ─────────────────────────────────────────────
+    fs.s3a.path.style.access:      "true"
+    fs.s3a.impl:                   "org.apache.hadoop.fs.s3a.S3AFileSystem"
+    fs.s3a.connection.ssl.enabled: "false"
+    fs.s3a.attempts.maximum:       "3"
+    fs.s3a.connection.timeout:     "200000"
+    fs.s3a.connection.maximum:     "100"
+
+    # ── Ozone S3A: Performance ────────────────────────────────────────────
+    fs.s3a.fast.upload:        "true"
+    fs.s3a.fast.upload.buffer: "bytebuffer"
+    fs.s3a.multipart.size:     "67108864"
+
+    # ── Delta Log Store for Ozone ──────────────────────────────────────────
+    # Required: Ozone/S3 has no atomic rename — HadoopFileSystemLogStore fails
+    spark.delta.logStore.class:    "io.delta.storage.S3SingleDriverLogStore"
+    #spark.delta.logStore.s3a.impl: "io.delta.storage.S3SingleDriverLogStore"
+
+validation_defaults:
+  max_null_pct:          5.0
+  drift_threshold_psi:   0.2
+  correlation_threshold: 0.95
+
+sinks_defaults:
+  offline:
+    format: "delta"
+    mode:   "overwrite"
+  online:
+    ttl:        86400
+    key_prefix: "fg"
+
+# stages: block intentionally removed.
+# Pipeline stages are defined in config/pipelines/pricing_feature_pipeline.yaml
+# and loaded by feature_launcher._load_pipeline_config().
+#stages:
+#  - name: "data_health_check"
+#    type: "stats_validator"
+#  - name: "feature_assembly"
+#    type: "feature_assembler" 

@@ -1,0 +1,29 @@
+
+behavior:
+  concurrent_calls: true
+  single_intent_mode: false
+
+output:
+  topic: "output.text"
+
+routing:
+  order status:
+    route: ["api"]
+
+  billing issue:
+    route: ["api",rag]
+
+  technical support:
+    route: ["rag"]
+
+  account information:
+    route: ["rag"]
+
+  product complaint:
+    route: ["rag", "api"]
+
+  general inquiry:
+    route: ["rag"]
+
+  prediction_forecast:
+    route: ["custom"]

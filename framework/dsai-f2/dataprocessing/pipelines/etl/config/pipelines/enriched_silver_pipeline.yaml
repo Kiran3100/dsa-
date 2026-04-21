@@ -1,0 +1,15 @@
+# ==========================================================
+# ENRICHED SILVER PIPELINE (Pattern 4)
+# ----------------------------------------------------------
+# Purpose: Complex Transformations & Data Joins.
+# Developer Note: 
+# - Use this when you need to join multiple tables or call APIs.
+pipeline_name: "enriched_silver_pipeline"
+
+stages:
+  - delta_reader_stage
+  - join_dimension_stage       
+  - lookup_enrichment_stage    
+  - derived_column_stage       
+  - data_standardization_stage 
+  - silver_writer_stage        

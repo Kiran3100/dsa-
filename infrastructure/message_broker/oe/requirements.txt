@@ -1,0 +1,12 @@
+# Web framework
+# ASGI server
+uvicorn
+
+# Kafka client for Python
+kafka-python
+
+# Data validation / models
+pydantic
+
+# Async HTTP support (FastAPI dependency)
+aiohttp

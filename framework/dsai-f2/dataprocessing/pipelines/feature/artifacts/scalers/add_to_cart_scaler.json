@@ -1,0 +1,8 @@
+{
+  "column": "add_to_cart",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 0.0,
+    "max": 1.0
+  }
+}

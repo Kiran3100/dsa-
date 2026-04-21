@@ -1,0 +1,8 @@
+{
+  "column": "stock_thresh",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 5.0,
+    "max": 10.0
+  }
+}

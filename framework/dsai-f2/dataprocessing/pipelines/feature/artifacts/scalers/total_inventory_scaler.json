@@ -1,0 +1,8 @@
+{
+  "column": "total_inventory",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 50.0,
+    "max": 394.0
+  }
+}

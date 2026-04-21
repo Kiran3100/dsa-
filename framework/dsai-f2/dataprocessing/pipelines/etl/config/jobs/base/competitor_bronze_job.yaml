@@ -1,0 +1,56 @@
+# ==========================================================
+# BRONZE JOB — competitor_pricing.json
+# ----------------------------------------------------------
+# Source      : competitor_pricing.json (local / S3)
+# Stage       : json_ingestion
+# Target      : bronze/competitor  (Delta)
+# Layer       : Bronze
+# Feature Group: Pricing & Elasticity — Competitor Matching
+#
+# Notes:
+#   Competitor pricing feeds are often nested JSON objects.
+#   Spark's JSON reader flattens one level automatically.
+#   For deeply nested payloads (e.g. competitor -> products
+#   -> variants), add a flatten_json stage in the Silver job.
+# ==========================================================
+
+job:
+  name: competitor_bronze_job
+  environment: dev
+  tags: [bronze, ingestion, json, competitor, pricing, elasticity]
+
+pipeline: bronze_ingestion_pipeline
+engine: spark
+source_stage: json_ingestion
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  source: local_json
+  target: raw_data_s3
+
+source:
+  connection: local_json
+  path: "competitor_pricing.json"
+  multiline: true           # true  → single JSON array / object file (most common
+                            #          for competitor API snapshots)
+                            # false → newline-delimited stream
+
+target:
+  connection: raw_data_s3
+  format: delta
+  path: competitor
+  write_options:
+    mode: append
+    merge_schema: true
+    partition_by:
+      - ingestion_date
+
+stage_params:
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: bronze_ingestion_pipeline
+      source_system: competitor_json
+      source_file: "competitor_pricing.json"

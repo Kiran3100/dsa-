@@ -1,0 +1,17 @@
+# ==========================================================
+# SECURITY & COMPLIANCE PIPELINE (Pattern 5)
+# ----------------------------------------------------------
+# Purpose: Security-first processing (PII/Masking).
+# Developer Note: 
+# - Mandatory for HR, Finance, or Healthcare data sets.
+# ==========================================================
+
+pipeline_name: "security_compliance_pipeline"
+
+stages:
+  - delta_reader_stage
+  - pii_masking_stage          # Masks Email, SSN, Phone numbers
+  - encryption_stage           # Encrypts sensitive columns at rest
+  - column_level_security_stage # Filters columns based on user access roles
+  - lineage_tracking_stage     # Records 'Who accessed what' for audit
+  - silver_writer_stage

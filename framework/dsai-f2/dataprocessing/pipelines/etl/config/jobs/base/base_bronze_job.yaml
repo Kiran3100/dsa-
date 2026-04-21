@@ -1,0 +1,39 @@
+# ==========================================================
+# Bronze Job Configuration Template
+# ----------------------------------------------------------
+# This job reads raw data from an external source
+# (JDBC / S3 / FTP / Kafka) and writes it to Bronze layer.
+#
+# To create a new bronze job:
+# 1. Copy this file
+# 2. Rename it (example: customer_bronze_job.yaml)
+# 3. Update source.config_name and target.table
+# ==========================================================
+
+job_name: "order_bronze_job"   # Unique name of the job
+
+layer: "bronze"                # Do not change (bronze layer job)
+
+source:
+  type: "jdbc"                 # Supported: jdbc | s3 | ftp | kafka
+  config_name: "mysql_order"   # Must match a file inside config/sources/
+
+pipeline: "bronze_pipeline"    # Must match file inside config/pipelines/
+
+# ----------------------------------------------------------
+# OPTIONAL: Override default stages
+# Key   = Stage name in pipeline
+# Value = Custom stage name (must be registered in StageRegistry)
+# ----------------------------------------------------------
+#stage_overrides:
+
+  # Replace generic PII masking with custom one
+  #pii_masking_stage: custom_pii_processor
+
+  # Replace schema validation with custom business rule
+  #schema_validation_stage: order_business_rule_stage
+
+target:
+  database: "bronze_db"        # Logical database name (optional usage)
+  table: "orders"              # Output table name in bronze
+  write_mode: "overwrite"      # overwrite | append

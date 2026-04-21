@@ -1,0 +1,118 @@
+# ============================================================
+# base/orders_bronze_job.yaml
+# Full job definition referencing named connections.
+# The `source` block drives SourceStage automatically.
+# ============================================================
+
+job_name: orders_bronze_job
+pipeline_name: bronze_ingestion
+domain: ecommerce
+
+run_metadata:
+  job_id: orders_bronze_001
+  schedule: "0 2 * * *"          # daily at 02:00
+  tags: [bronze, orders, ecommerce]
+
+# ── Which connections this job needs ──────────────────────────
+# RuntimeContext will call .connect() on each before pipeline starts
+required_connections:
+  - orders_db
+  - raw_data_s3
+
+# ── Source configuration ──────────────────────────────────────
+source:
+  connection: orders_db           # must match a key in connections.yaml
+  type: jdbc                      # jdbc | s3a | rest | kafka | mongodb | sftp | delta
+  config_name: orders_db
+
+  jdbc:
+    table: "public.orders"
+    load_mode: incremental         # full | incremental
+    incremental_column: updated_at
+    columns:
+      - order_id
+      - customer_id
+      - order_status
+      - total_amount
+      - updated_at
+
+# ── Target / Sink configuration ───────────────────────────────
+target:
+  connection: raw_data_s3
+  type: s3a
+  config_name: raw_data_s3
+
+  s3a:
+    path: "orders/bronze/"
+    format: parquet                # parquet | delta | csv | json
+    mode: overwrite                # overwrite | append | merge
+    partition_by:
+      - order_status
+
+# ── Pipeline stage overrides ──────────────────────────────────
+stage_overrides:
+  - stage: SchemaValidationStage
+    enabled: true
+    config:
+      strict_mode: false
+
+  - stage: WatermarkStage
+    enabled: true
+    config:
+      watermark_table: "etl_watermarks"
+      watermark_column: updated_at
+
+  - stage: SinkStage
+    enabled: true
+
+---
+# ============================================================
+# Example 2: S3 source job
+# configs/base/vendor_files_bronze_job.yaml
+# ============================================================
+#
+# source:
+#   connection: raw_data_s3
+#   type: s3a
+#   config_name: raw_data_s3
+#   s3a:
+#     path: "vendor/incoming/*.csv"
+#     format: csv
+#     options:
+#       header: "true"
+#       inferSchema: "true"
+#
+# ============================================================
+# Example 3: REST API source job
+# configs/base/payments_bronze_job.yaml
+# ============================================================
+#
+# source:
+#   connection: payments_api
+#   type: rest
+#   config_name: payments_api
+#   rest:
+#     endpoint: "/transactions"
+#     method: GET
+#     pagination:
+#       type: cursor              # cursor | offset | page
+#       cursor_field: next_cursor
+#       page_size: 500
+#     params:
+#       status: "completed"
+#
+# ============================================================
+# Example 4: Kafka source job
+# configs/base/orders_stream_job.yaml
+# ============================================================
+#
+# source:
+#   connection: orders_kafka
+#   type: kafka
+#   config_name: orders_kafka
+#   kafka:
+#     topics:
+#       - orders.created
+#       - orders.updated
+#     value_schema: avro          # avro | json | string
+#     schema_registry_url: "http://schema-registry:8081"

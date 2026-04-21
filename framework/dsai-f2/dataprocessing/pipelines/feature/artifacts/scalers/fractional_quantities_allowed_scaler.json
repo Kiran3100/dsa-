@@ -1,0 +1,8 @@
+{
+  "column": "fractional_quantities_allowed",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 0.0,
+    "max": 0.0
+  }
+}

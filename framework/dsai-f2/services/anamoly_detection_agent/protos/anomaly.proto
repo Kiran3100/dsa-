@@ -1,0 +1,33 @@
+syntax = "proto3";
+import "google/protobuf/struct.proto";
+
+package anomaly;
+
+option java_multiple_files = true;
+option java_package = "com.company.oe.anomaly";
+option java_outer_classname = "AnomalyProto";
+
+service AnomalyService {
+  rpc DetectAnomaly (FlinkEvent) returns (AnomalyResponse);
+}
+
+// ✅ Uniform FlinkEvent — same as all other services
+message FlinkEvent {
+  string correlation_id = 1;
+  string user_id        = 2;
+  repeated string user_roles = 3;
+  string raw_query      = 4;
+  string label_type     = 5;
+  google.protobuf.Struct metadata = 6;
+  // anomaly_features lives inside metadata.anomaly_features
+  // e.g. metadata = { "anomaly_features": [{ "feature_name": "API_Call_Rate", "current_value": 150.5 }] }
+}
+message AnomalyResponse {
+  string correlation_id  = 1;
+  bool   is_anomaly      = 2;
+  string primary_metric  = 3;
+  double anomaly_score   = 4;
+  google.protobuf.Struct details = 5;
+}
+
+

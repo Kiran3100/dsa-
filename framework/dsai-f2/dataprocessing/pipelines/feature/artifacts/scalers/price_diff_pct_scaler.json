@@ -1,0 +1,8 @@
+{
+  "column": "price_diff_pct",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 15.927042410714332,
+    "max": 64.04159598214278
+  }
+}

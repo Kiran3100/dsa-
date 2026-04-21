@@ -1,0 +1,33 @@
+syntax = "proto3";
+import "google/protobuf/struct.proto";
+
+package ner;
+
+option java_multiple_files = true;
+option java_package = "com.company.oe.ner";
+option java_outer_classname = "NERProto";
+
+service NERService {
+  rpc ExtractEntities (FlinkEvent) returns (EntityOutput);
+}
+// Uniform FlinkEvent — same as all other services
+message FlinkEvent {
+  string correlation_id = 1;
+  string user_id = 2;
+  repeated string user_roles = 3;
+  string raw_query = 4;
+  string label_type = 5;
+  google.protobuf.Struct metadata = 6;
+}
+
+message EntityDetail {
+  string entity_type = 1;
+  string word = 2;
+  float score = 3;
+}
+
+message EntityOutput {
+  string correlation_id = 1;
+  repeated EntityDetail extracted_entities = 2;
+  map<string, float> metadata = 3;
+}

@@ -1,0 +1,9 @@
+# Delta Lake Global Settings
+storage_type: "delta"
+catalog: "hive_metastore"
+base_path: "abfss://gold@datalake.dfs.core.windows.net/feature_store/"
+
+# Optimizations (Fixed for all jobs)
+write_options:
+  delta.autoOptimize.optimizeWrite: "true"
+  delta.autoOptimize.autoCompact: "true"

@@ -1,0 +1,8 @@
+{
+  "column": "backorder_level",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 0.0,
+    "max": 11.7813383600377
+  }
+}

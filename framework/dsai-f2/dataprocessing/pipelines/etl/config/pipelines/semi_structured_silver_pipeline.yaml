@@ -1,0 +1,16 @@
+# ==========================================================
+# SEMI-STRUCTURED PIPELINE (Pattern 3)
+# ----------------------------------------------------------
+# Purpose: Parsing Nested Data (JSON/Complex Types).
+# Developer Note: 
+# - Essential for Kafka streams or API response files.
+# ==========================================================
+
+pipeline_name: "semi_structured_pipeline"
+
+stages:
+  - ingestion_stage            # Usually Kafka or S3 (JSON files)
+  - json_flatten_stage         # Flattens nested JSON structures into columns
+  - explode_array_stage        # Converts arrays into multiple rows if needed
+  - column_rename_stage        # Maps source technical names to business names
+  - silver_writer_stage        # Saves the flattened table to Silver

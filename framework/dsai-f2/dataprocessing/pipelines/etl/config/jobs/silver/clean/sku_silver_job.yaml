@@ -1,0 +1,75 @@
+# =============================================================
+# config/jobs/silver/clean/sku_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for sku.csv
+#
+# POC equivalent: load_sku()
+#   - df.columns.str.strip().str.lower()
+#   - validate sku_id, display_name exist
+#   - return df[["sku_id", "display_name"]]
+#
+# Output: s3a://silver/sku_clean
+#   sku_id        string  PK — join key across all silver tables
+#   display_name  string  product name — join key to competitor_clean
+# =============================================================
+
+job_name: sku_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: sku
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+# No source-specific transform needed for sku
+transform_stage: skip
+
+target:
+  connection: silver_data_s3
+  path: sku_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+
+  column_validator:
+    required: [sku_id, display_name]
+
+  column_alias_resolver: {}       # no aliases needed for sku.csv
+
+  rename_columns: {}              # no renames needed for sku.csv
+
+  cast_types: {}                  # all string, no casting needed
+
+  null_handler_stage:
+    required_columns:
+      - sku_id
+      - display_name
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/sku_clean
+
+  select_columns:
+    columns:
+      - sku_id
+      - display_name
+
+  duplicate_removal:
+    subset:
+      - sku_id
+    keep: first
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: sku_silver

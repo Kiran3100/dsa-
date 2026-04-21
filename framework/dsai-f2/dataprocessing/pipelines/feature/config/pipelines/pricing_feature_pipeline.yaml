@@ -1,0 +1,426 @@
+# ==========================================================
+# PRICING FEATURE PIPELINE — v4 (Full Stage Pipeline)
+# ----------------------------------------------------------
+# What changed vs v3:
+#   Added all common processor stages in correct order:
+#   numerical -> categorical -> text -> validation -> assembler
+#   These run BEFORE the custom pricing stages.
+#
+# Why they were missing before:
+#   The stages: list only had 10 custom stages.
+#   All 23 common processor files were registered (@register)
+#   but feature_executor ONLY runs stages listed here.
+#   Registration ≠ execution. A stage must be listed here to run.
+#
+# How common stages know which columns to process:
+#   They read context.column_routing set by data_type_router.
+#   imputer reads routing.get("numerical") -> processes all numeric cols.
+#   encoder reads routing.get("categorical") -> processes all string cols.
+#   dt_extractor reads routing.get("text_ts") -> processes timestamp cols.
+#   No explicit column lists needed — data_type_router handles routing.
+# ==========================================================
+
+pipeline:
+  name:     pricing_feature_pipeline
+  layer:    gold
+  engine:   spark
+  type:     batch
+  use_case: dynamic_pricing
+
+execution:
+  retry_count:         2
+  retry_delay_seconds: 30
+  fail_fast:           true
+  timeout_minutes:     120
+
+monitoring:
+  enable_metrics:       true
+  enable_lineage:       true
+  enable_stage_logging: true
+  log_row_counts:       true
+  log_schema:           true
+
+# ==========================================================
+# PIPELINE STAGES — COMPLETE ORDER
+# ==========================================================
+# Pattern:
+#   Stage 0   : silver_reader         -> reads + joins Silver data
+#   Stage 1   : data_type_router      -> classifies columns, writes routing map
+#   Stages 2-8 : numerical pipeline   -> impute -> outlier -> scale -> transform
+#   Stages 9-13: categorical pipeline -> cardinality -> encode -> label
+#   Stages 14-16: text/TS pipeline    -> clean -> tokenize -> datetime
+#   Stages 17-18: validation zone     -> stats check -> correlation filter
+#   Stage 19  : feature_assembler     -> merges all 3 pipeline outputs
+#   Stages 20-25: custom pricing      -> inventory -> demand -> competitor
+#                                        -> rename -> select -> simulate
+#   Stage 26  : golden_writer         -> writes Gold Delta Lake
+#   Stage 27  : redis_online_sink     -> pushes to Redis for serving
+# ==========================================================
+stages:
+
+  # ─────────────────────────────────────────────────────────
+  # INPUT
+  # ─────────────────────────────────────────────────────────
+
+  # Reads products.csv + LEFT JOINs all join_sources from pricing_job.yaml.
+  # Auto-renames catalog_ref_id -> sku_id, drops duplicate cols.
+  # Output: 2,010 rows x 57 cols (fully joined Silver DataFrame).
+  - name: silver_reader
+    type: silver_reader_stage
+
+  # Classifies every column by Spark dtype.
+  # Writes column_routing map to FeatureContext for all downstream common stages.
+  # Numerical (21) | Categorical (34) | Text+TS (2)
+  - name: data_type_router
+    type: data_type_router
+
+  # ─────────────────────────────────────────────────────────
+  # NUMERICAL PIPELINE
+  # All stages auto-read numerical columns from context.column_routing.
+  # ─────────────────────────────────────────────────────────
+
+  # Fills null values in numerical columns.
+  # price, stock_level, competitor_price may have nulls — imputation prevents
+  # null propagation into downstream aggregations and the ML model.
+  # Strategy: mean (symmetric distributions) or median (skewed/outlier-heavy).
+  - name: numerical_imputer
+    type: numerical_imputer
+
+  # Detects and clips extreme values in numerical columns.
+  # e.g. stock_level=50,000 (one outlier warehouse) would distort SUM aggregation.
+  # IQR method clips to [Q1 - 1.5xIQR, Q3 + 1.5xIQR].
+  - name: outlier_handler
+    type: outlier_handler
+
+  # Rescales all numerical features to a common range.
+  # price ranges $5-$3,000. inventory_level ranges 50-5,800.
+  # Without scaling, inventory dominates distance-based ML models.
+  # Standard scaler -> mean=0, std=1. Saves .pkl for consistent prod inference.
+  - name: scaler
+    type: scaler
+
+  # Applies mathematical transformations to fix skewed distributions.
+  # demand_qty and inventory_level are right-skewed -> log(x+1) compresses tail.
+  # Better Gaussian shape improves linear model fit and gradient descent.
+  - name: math_transformer
+    type: math_transformer
+
+  # Creates new features by combining existing numerical columns.
+  # e.g. price x inventory_level captures "high price, high stock" signal.
+  # demand_qty x price_diff_pct captures price-sensitivity interaction.
+  - name: interaction_processor
+    type: interaction_processor
+
+  # Discretises continuous numerical features into named bins.
+  # IMPORTANT for pricing: inventory_bucket and demand_bucket are built here
+  # using the custom thresholds defined in stage_params below.
+  # These bucket columns feed the rule-based pricing engine.
+  - name: binner
+    type: binner
+
+  # ─────────────────────────────────────────────────────────
+  # CATEGORICAL PIPELINE
+  # All stages auto-read categorical columns from context.column_routing.
+  # ─────────────────────────────────────────────────────────
+
+  # Counts unique values per string column -> tags Low (<50) or High cardinality.
+  # Routes: Low -> OHE (encoder.py), High -> hash/frequency encoding.
+  # category_name (10 vals) -> Low. sku_name (957 vals) -> High.
+  - name: cardinality_check
+    type: cardinality_check
+
+  # Encodes string categories as numbers for ML models.
+  # OHE for low-card: category_name -> 10 binary columns.
+  # Hash-Target for high-card: avoids memory explosion from 957 OHE columns.
+  - name: one_hot_encoder
+    type: one_hot_encoder
+
+  # Replaces each category value with its frequency in the dataset.
+  # Rare product_brand values get low score -> model learns rare = unusual.
+  - name: frequency_encoder
+    type: frequency_encoder
+
+  # Ordinal integer encoding for ordinal categories (e.g. sku_type: 0/1/2).
+  # Saves mapping .pkl for consistent encoding in production serving.
+  - name: label_encoder
+    type: label_encoder
+
+  # ─────────────────────────────────────────────────────────
+  # TEXT + TIME-SERIES PIPELINE
+  # Auto-reads text/timestamp columns from context.column_routing.
+  # ─────────────────────────────────────────────────────────
+
+  # Normalises product_description and product_name text.
+  # Lowercase -> remove HTML -> strip punctuation -> lemmatize.
+  # Prepares text for tokenization and vectorization.
+  - name: text_cleaner
+    type: text_cleaner
+
+  # Splits cleaned text into token arrays, removes stop words, validates.
+  # Output: product_description_tokens, product_description_is_valid.
+  # Validated tokens are input to Task 51 (smart chunking) downstream.
+  # Uses pure Spark SQL (no Python UDF) — Windows-safe.
+  - name: text_tokenizer_validator
+    type: text_tokenizer_validator
+
+  # Decomposes creation_date and order_submitted_date into parts.
+  # Extracts: year, month, day, day_of_week, is_weekend.
+  # A SKU created in Q4 has different demand patterns — these are real features.
+  - name: dt_extractor
+    type: dt_extractor
+
+  # ─────────────────────────────────────────────────────────
+  # VALIDATION ZONE
+  # Quality gates before expensive custom stages run.
+  # ─────────────────────────────────────────────────────────
+
+  # Statistical quality checks on the assembled feature set.
+  # Checks row count, null %, skewness, distribution shape.
+  # Fails the pipeline early if data quality thresholds are exceeded.
+  # Thresholds are environment-specific (dev.yaml vs prod.yaml).
+  - name: stats_validator
+    type: stats_validator
+
+  # Removes numerical features that are too correlated with each other.
+  # Drops one column from any pair with Pearson |corr| > 0.95.
+  # Prevents multicollinearity from destabilising linear model coefficients.
+  - name: correlation_filter
+    type: correlation_filter
+
+  # ─────────────────────────────────────────────────────────
+  # ASSEMBLY
+  # ─────────────────────────────────────────────────────────
+
+  # THE JOINER: merges numerical + categorical + text pipeline outputs.
+  # LEFT JOINs all three feature sets on sku_id -> one wide feature DataFrame.
+  # Handles missing features gracefully (some SKUs may lack text/TS features).
+  - name: feature_assembler
+    type: feature_assembler
+
+  # ─────────────────────────────────────────────────────────
+  # CUSTOM PRICING STAGES
+  # Domain-specific stages that produce the final Gold features.
+  # ─────────────────────────────────────────────────────────
+
+  # Dedup(sku_id, location_id) -> SUM(stock_level) -> inventory_level.
+  # Fixes order-join row inflation (would give 4x inflated stock without dedup).
+  # Adds inventory_bucket: ≤10=LOW · 10-50=MED · 50-200=HIGH · >200=VERY_HIGH.
+  - name: inventory_aggregator
+    type: inventory_aggregator
+
+  # demand_qty = SUM(order_items.quantity) / 0.70 per SKU.
+  # GA4 events weighted: 0.5xsales + 0.3xcarts + 0.2xviews -> demand_bucket.
+  # Deduplicates by sku_name -> 257 unique product-level rows.
+  - name: demand_feature_builder
+    type: demand_feature_builder
+
+  # Reads competitor_pricing.json · matches on sku_name.
+  # competitor_price = MIN price across all competitors per product.
+  # price_diff_pct = (our_price − comp) / comp x 100.
+  # competitor_bucket: COMPETITOR_CHEAPER / WE_CHEAPER / SAME / NO_COMPETITOR.
+  - name: competitor_feature_builder
+    type: competitor_feature_builder
+
+  # Renames list_price -> price. Drops stale products.price to avoid ambiguity.
+  # Config-driven rename map — handles column collisions gracefully.
+  - name: column_renamer
+    type: column_renamer
+
+  # Selects only the final Gold output columns — drops all intermediate cols.
+  # Keeps: sku_id · price · competitor_price · inventory_level
+  #        price_diff_pct · demand_qty · inventory_bucket · demand_bucket
+  #        competitor_bucket · competitor_name · all_competitors_json
+  - name: column_selector
+    type: column_selector
+
+  # Generates 8 linearly-spaced price-point rows per qualified SKU.
+  # base_sim = list_price x 0.70 · increment = base_sim x 0.1225.
+  # demand_n = base_demand x base_sim / sim_price_n (price elasticity).
+  # Uses NDJSON pattern (no Python UDF) — Windows-safe on local Spark.
+  - name: price_simulator
+    type: price_simulator
+
+  # ─────────────────────────────────────────────────────────
+  # OUTPUT
+  # ─────────────────────────────────────────────────────────
+
+  # Writes final Gold DataFrame to Delta Lake at io.output_path.
+  # mode: overwrite + overwriteSchema: true.
+  # When present, feature_launcher skips its own write — no double-write.
+  # Returns df unchanged so redis_online_sink can still consume it.
+  - name: gold_writer
+    type: golden_writer_stage
+
+  # Pushes Gold features to Redis for real-time serving.
+  # Key: pricing:{sku_id} · TTL: 24h · gracefully skips if unavailable.
+  - name: redis_online_sink
+    type: redis_online_sink
+
+
+# ==========================================================
+# DEFAULT STAGE PARAMETERS
+# Overridden by pricing_job.yaml stage_params (job file wins).
+# ==========================================================
+stage_params:
+
+  silver_reader: {}
+
+  data_type_router:
+    rules:
+      - column: price
+        type: double
+      - column: list_price
+        type: double
+      - column: stock_level
+        type: double
+      - column: quantity
+        type: double
+
+  # ── Numerical stages — read column list from context.column_routing ──────
+  # No explicit column list needed here. data_type_router writes
+  # routing.numerical -> all common numerical stages auto-read from it.
+  # Override only if you need to restrict to specific columns.
+  numerical_imputer:
+    strategy: mean
+    # columns: []  ← omit -> auto-read from context.column_routing["numerical"]
+
+  outlier_handler:
+    method:    iqr
+    threshold: 1.5
+    # columns: []  ← omit -> auto-read from context.column_routing["numerical"]
+
+  scaler:
+    method: standard
+    # columns: []  ← omit -> auto-read from context.column_routing["numerical"]
+
+  math_transformer:
+    method:    log
+    # columns: []  ← omit -> auto-read from context.column_routing["numerical"]
+
+  interaction_processor:
+    # columns: []  ← omit -> auto-read from context.column_routing["numerical"]
+    degree: 2
+
+  binner:
+    # Custom bins for pricing-relevant columns
+    bins:
+      stock_level:
+        type:   custom
+        edges:  [0, 10, 50, 200, 99999]
+        labels: [LOW, MED, HIGH, VERY_HIGH]
+      quantity:
+        type:   quantile
+        n_bins: 4
+
+  # ── Categorical stages — read from context.column_routing ────────────────
+  cardinality_check:
+    threshold: 50
+
+  one_hot_encoder: {}
+    # columns: []  ← omit -> auto-read from context.column_routing["categorical"]
+    # OHE applied to low-cardinality columns only (after cardinality_check)
+
+  frequency_encoder: {}
+    # columns: []  ← auto-read from context.column_routing["categorical"]
+
+  label_encoder: {}
+    # columns: []  ← auto-read from context.column_routing["categorical"]
+
+  # ── Text + TS stages — read from context.column_routing ─────────────────
+  text_cleaner:
+    columns: [product_description, product_name]
+
+  text_tokenizer_validator:
+    columns:          [product_description, product_name]
+    min_tokens:       3
+    remove_stopwords: true
+
+  dt_extractor:
+    columns: [creation_date, order_submitted_date]
+    extract: [year, month, day, day_of_week, is_weekend]
+
+  # ── Validation stages ────────────────────────────────────────────────────
+  stats_validator:
+    max_null_pct:    0.30
+    min_row_count:   100
+    log_only:        true    # true = warn but don't fail pipeline in dev
+
+  correlation_filter:
+    threshold: 0.95
+    # columns: []  ← auto-read from context.column_routing["numerical"]
+
+  feature_assembler:
+    entity_id: sku_id
+
+  # ── Custom pricing stages ────────────────────────────────────────────────
+  inventory_aggregator:
+    sku_col:      sku_id
+    sku_name_col: sku_name
+    stock_col:    stock_level
+    location_col: location_id
+    output_col:   inventory_level
+
+  demand_feature_builder:
+    sku_col:    sku_id
+    qty_col:    quantity
+    output_col: demand_qty
+    start_frac: 0.70
+    # ga4_path and submitted_orders_path -> overridden in pricing_job.yaml
+
+  competitor_feature_builder:
+    sku_name_col:       sku_name
+    group_by:           sku_id
+    original_price_col: price
+    comp_price_col:     competitor_price
+    diff_pct_col:       price_diff_pct
+    # competitor_path -> overridden in pricing_job.yaml
+
+  column_renamer:
+    renames:
+      - old: list_price
+        new: price
+
+  column_selector:
+    columns:
+      - sku_id
+      - price
+      - competitor_price
+      - inventory_level
+      - price_diff_pct
+      - demand_qty
+      - inventory_bucket
+      - demand_bucket
+      - competitor_bucket
+      - competitor_name
+      - all_competitors_json
+
+  price_simulator:
+    group_by:        sku_id
+    price_col:       price
+    comp_price_col:  competitor_price
+    inventory_col:   inventory_level
+    diff_pct_col:    price_diff_pct
+    demand_col:      demand_qty
+    sim_price_start: 0.70
+    sim_price_step:  0.1225
+    sim_rows:        8
+    filter_nulls:    true
+
+  golden_writer_stage:
+    mode:             overwrite
+    overwrite_schema: true
+    optimize_write:   true
+    partition_by:     []
+
+  redis_online_sink:
+    entity_id:       sku_id
+    key_prefix:      pricing
+    ttl_seconds:     86400
+    feature_columns: []
+    redis_host:      localhost
+    redis_port:      6379
+
+writer:
+  format:           delta
+  mode:             overwrite
+  overwrite_schema: true

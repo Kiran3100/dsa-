@@ -1,0 +1,18 @@
+llm:
+  provider: gemini  # or "openai"
+
+  openai:
+    model: gpt-4o-mini
+    temperature: 0.2
+    max_tokens: 512
+    embadding_model: text-embedding-3-small
+
+  gemini:
+    model: gemini-2.5-flash
+    temperature: 0.2
+    max_tokens: 512
+    embadding_model: gemini-embedding-001
+
+rerank:
+  enabled: true
+  top_k: 5

@@ -1,0 +1,21 @@
+routing_map:
+  order status:
+    - api
+  billing issue:
+    - api
+    - rag
+  technical support:
+    - rag
+  account information:
+    - rag
+  product complaint:
+    - rag
+    - api
+  general inquiry:
+    - rag
+  prediction_forecast:
+    - custom
+  forecast:
+    - custom
+  predict:
+    - custom

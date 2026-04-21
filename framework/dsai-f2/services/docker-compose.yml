@@ -1,0 +1,127 @@
+networks:
+  framework-network:
+    driver: bridge
+  telemetry_otel-network:
+    external: true
+
+services:
+  # ============================================================================
+  # NER SERVICE
+  # ============================================================================
+  ner_agent:
+    build:
+      context: ./ner_agent
+      dockerfile: Dockerfile
+    container_name: ner_agent
+    ports:
+      - "50054:50054"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+      - telemetry_otel-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================================
+  # TOPIC MODEL SERVICE
+  # ============================================================================
+  topic_agent:
+    build:
+      context: ./topic_agent
+      dockerfile: Dockerfile
+    container_name: topic_agent
+    ports:
+      - "50052:50052"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+      - telemetry_otel-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8005/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================================
+  # SENTIMENT MODEL SERVICE
+  # ============================================================================
+  sentiment_agent:
+    build:
+      context: ./sentiment_agent
+      dockerfile: Dockerfile
+    container_name: sentiment_agent
+    ports:
+      -  "50053:50053"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+      - telemetry_otel-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8006/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+  
+  anamoly_detection_agent:
+    build:
+      context: ./anamoly_detection_agent
+      dockerfile: Dockerfile
+    container_name: anamoly_detection_agent
+    ports:
+      -  "50056:50056"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+      - telemetry_otel-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8007/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+  
+  dummy-service:
+    build:
+      context: ./dummy-service
+      dockerfile: Dockerfile
+    container_name: dummy-service
+    ports:
+      - "9091:9091"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+  vision_agent:
+    build:
+      context: ./vision_agent
+      dockerfile: Dockerfile
+    container_name: vision_agent
+    ports:
+      - "50057:50057"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+  
+  gaurdrail_agent:
+    build:
+      context: ./gaurdrail_agent
+      dockerfile: Dockerfile
+    container_name: gaurdrail_agent
+    ports:
+      - "50055:50055"
+    environment:
+      PYTHONUNBUFFERED: 1
+    networks:
+      - framework-network
+      - telemetry_otel-network

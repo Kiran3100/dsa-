@@ -1,0 +1,6 @@
+vector_store:
+  config:
+    host: localhost
+    port: 6333
+    type: qdrant
+    vector_size: 1536

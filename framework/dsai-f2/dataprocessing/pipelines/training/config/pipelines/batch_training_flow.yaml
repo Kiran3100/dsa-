@@ -1,0 +1,23 @@
+pipeline_name: "standard_batch_training"
+
+# THE PROCESSOR LIST
+pipeline_stages:
+  - type: "data_splitter"
+    params:
+      test_size: 0.2
+      random_state: 42
+
+  - type: "xgb_trainer"
+    params:
+      target_column: "final_price"
+      feature_columns: ["sqft", "bedrooms", "bathrooms", "age_of_property"]
+      # Reference to model_configs/xgboost_params.yaml will be handled by Loader
+
+  - type: "regression_eval"
+    params:
+      target_column: "final_price"
+      feature_columns: ["sqft", "bedrooms", "bathrooms", "age_of_property"]
+
+  - type: "custom_metrics"
+    params:
+      target_column: "final_price"

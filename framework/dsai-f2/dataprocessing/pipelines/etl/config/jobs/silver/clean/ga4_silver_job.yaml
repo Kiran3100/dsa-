@@ -1,0 +1,95 @@
+# =============================================================
+# config/jobs/silver/clean/ga4_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for ga4_events.json
+#
+# POC equivalent: load_ga4() + part of build_demand_features()
+#   - load_ga4() just returns raw JSON data
+#   - build_demand_features() does the actual processing:
+#       for e in ga4:
+#           for item in e["items"]:
+#               if e["event_name"] == "view_item":
+#                   views.append(item["item_id"])
+#               if e["event_name"] == "add_to_cart":
+#                   carts.append(item["item_id"])
+#
+# Silver translates this loop into Spark:
+#   df.withColumn("item", F.explode("items"))
+#     .select("event_name", col("item.item_id").alias("sku_id"))
+#
+# Output: s3a://silver/ga4_clean
+#   event_name  string  "view_item" | "add_to_cart" | others
+#   sku_id      string  item_id from the exploded items array
+#
+# Silver Merge will then filter and count:
+#   views = ga4_clean.filter(event_name="view_item").groupBy(sku_id).count()
+#   carts = ga4_clean.filter(event_name="add_to_cart").groupBy(sku_id).count()
+# =============================================================
+
+job_name: ga4_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: ga4
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+# GA4 needs the explode_array stage to unwrap items[]
+transform_stage: explode_array
+
+target:
+  connection: silver_data_s3
+  path: ga4_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+  column_validator:
+    required: [event_name, sku_id] # validate raw bronze schema before explode
+
+  column_alias_resolver: {} # no aliases needed
+
+  rename_columns: {} # no renames before explode
+
+  cast_types: {} # no casts before explode
+
+  explode_array:
+    # POC: for e in ga4: for item in e["items"]:
+    # Spark: df.withColumn("item", F.explode("items"))
+    #            .select("event_name", col("item.item_id").alias("sku_id"))
+    array_col: items
+    explode_alias: item
+    extract_fields:
+      event_name: event_name # from parent event row
+      sku_id: item.item_id # from exploded item struct
+
+  null_handler_stage:
+    required_columns:
+      - event_name
+      - sku_id
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/ga4_clean
+
+  select_columns:
+    columns:
+      - event_name
+      - sku_id
+
+  duplicate_removal:
+    subset: [] # keep all — same sku can appear multiple times per event
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: ga4_silver

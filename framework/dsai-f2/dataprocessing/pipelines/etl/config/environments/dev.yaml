@@ -1,0 +1,12 @@
+# Development Environment Configuration
+# Environment-specific overrides for Spark and storage configuration.
+# Loaded after base_config.yaml and overrides global defaults.
+
+spark:
+  app_name: "DS_AI_Pipeline_DEV"
+  master: "local[*]"
+
+storage:
+  base_path: "/tmp/datalake/dev"
+  bronze_path: "/tmp/datalake/dev/bronze"
+  silver_path: "/tmp/datalake/dev/silver"

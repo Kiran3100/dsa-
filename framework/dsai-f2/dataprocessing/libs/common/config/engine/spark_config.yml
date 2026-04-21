@@ -1,0 +1,51 @@
+spark:
+  app_name: "DS_AI_Pipeline"
+  master: "local[*]"
+
+  enable_delta: true
+  enable_kafka: true
+  enable_s3a: true
+  enable_mysql: true
+
+  # ── Package versions — single source of truth ────────────────────
+  maven_coordinates:
+    delta: "io.delta:delta-spark_2.12:3.2.0"
+    kafka: "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.0"
+    aws_bundle: "org.apache.hadoop:hadoop-aws:3.3.4"
+    mysql: "com.mysql:mysql-connector-j:8.0.33"
+
+  # ── S3A → Ozone S3 Gateway ────────────────────────────────────────
+  s3:
+    endpoint: "http://localhost:9878"
+    path_style: true
+    ssl_enabled: false
+
+  # ── Storage paths ─────────────────────────────────────────────────
+  storage:
+    bronze_path: "s3a://bronze/"
+    silver_path: "s3a://silver/"
+    gold_path: "s3a://gold/"
+    checkpoint_path: "s3a://checkpoints/"
+
+  configs:
+
+    # Delta Lake
+    spark.sql.extensions: "io.delta.sql.DeltaSparkSessionExtension"
+    spark.sql.catalog.spark_catalog: "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+    spark.databricks.delta.schema.autoMerge.enabled: "true"
+
+    # S3A performance tuning
+    spark.hadoop.fs.s3a.impl: "org.apache.hadoop.fs.s3a.S3AFileSystem"
+    spark.hadoop.fs.s3a.path.style.access: "true"
+    spark.hadoop.fs.s3a.connection.ssl.enabled: "false"
+    spark.hadoop.fs.s3a.fast.upload: "true"
+    spark.hadoop.fs.s3a.multipart.size: "67108864"
+    spark.hadoop.fs.s3a.committer.name: "directory"
+
+    # Performance
+    spark.executor.memory: "4g"
+    spark.driver.memory: "2g"
+    spark.serializer: "org.apache.spark.serializer.KryoSerializer"
+    spark.sql.shuffle.partitions: "200"
+
+  log_level: "WARN"

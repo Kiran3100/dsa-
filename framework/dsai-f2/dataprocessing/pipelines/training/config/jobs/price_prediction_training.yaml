@@ -1,0 +1,38 @@
+job_name: "price_prediction_v1"
+owner: "amit_saklecha"
+notification_email: "amit@digitalsprint.ai"
+
+# Data Sources
+data_source:
+  format: "delta"
+  path: "o3fs://gold_layer.volume/property_features_final"
+  partition_filter: "processing_date >= '2023-01-01'"
+
+# Pipeline Linking
+pipeline_definition: "config/pipelines/batch_training_flow.yaml"
+model_definition: "config/model_configs/xgboost_params.yaml"
+
+# Dynamic Overrides (Job specific logic)
+target_column: "final_price"
+feature_columns: 
+  - "sqft"
+  - "bedrooms"
+  - "bathrooms"
+  - "age"
+  - "locality_index"
+
+# Model Registration Settings
+registration:
+  model_name: "property_valuation_model"
+  stage: "Staging"
+  archive_existing: true
+
+# Specific Retry override for this job
+job_retry:
+  max_retries: 5  # Higher retries for critical jobs
+  delay_seconds: 2
+
+dlq_path: "o3fs://bucket.volume/dlq/training/price_engine_errors"
+
+# Business logic specific params
+processing_threshold: 0.95

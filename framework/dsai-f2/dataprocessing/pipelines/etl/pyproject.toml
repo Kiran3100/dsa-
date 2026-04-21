@@ -1,0 +1,15 @@
+[project]
+name = "dsai-f2"
+version = "0.1.0"
+dependencies = [
+    "delta-spark==3.1.0",
+    "dotenv>=0.9.9",
+    "kafka-python>=2.3.0",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.2",
+    "pyspark==3.5.1",
+    "python-dotenv>=1.2.2",
+    "pyyaml>=6.0.3",
+    "requests>=2.33.1",
+    "setuptools>=82.0.1",
+]

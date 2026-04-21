@@ -1,0 +1,8 @@
+{
+  "column": "sku_type",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 1.0,
+    "max": 1.0
+  }
+}

@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package anomaly;
+
+service AnomalyService {
+  rpc DetectAnomaly (AnomalyRequest) returns (AnomalyResponse);
+}
+
+message AnomalyRequest {
+  string payload = 1;
+}
+
+message AnomalyResponse {
+  bool anomaly = 1;
+  int32 score = 2;
+}

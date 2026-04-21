@@ -1,0 +1,104 @@
+# =============================================================
+# config/jobs/silver/merge/pricing_elasticity_silver_merge_job.yaml
+# -------------------------------------------------------------
+# Silver Merge job for the Pricing & Elasticity feature group.
+#
+# Reads from: s3a://silver/ (silver clean tables)
+#   orders_clean, ga4_clean, inventory_clean,
+#   competitor_clean, price_clean, sku_clean
+#
+# Writes to: s3a://silver/features/
+#   demand_signals      → sku_id | total_sales | views | add_to_cart
+#   inventory_features  → sku_id | total_inventory
+#   competitor_pricing  → sku_id | display_name | list_price |
+#                         competitor_price | competitor_name |
+#                         price_diff_pct | all_competitors_json
+#
+# NO buckets or scores here — those are computed in the Gold layer.
+# =============================================================
+
+job_name: pricing_elasticity_silver_merge_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - silver_data_s3
+
+pipeline: silver_merge_pipeline
+
+# No source block needed — multi_table_reader uses its own path config
+# No target block needed — multi_table_writer uses its own output config
+
+stage_params:
+
+  # ── Stage 1: multi_table_reader ───────────────────────────
+  multi_table_reader:
+    tables:
+      orders:     s3a://silver/orders_clean
+      ga4:        s3a://silver/ga4_clean
+      inventory:  s3a://silver/inventory_clean
+      competitor: s3a://silver/competitor_clean
+      price:      s3a://silver/price_clean
+      sku:        s3a://silver/sku_clean
+
+  # ── Stage 2: feature_builder ──────────────────────────────
+  feature_builder:
+    feature_groups:
+      - demand_signals
+      - inventory_features
+      - competitor_pricing
+
+    # demand_signals config
+    demand_signals:
+      orders_table: orders          # key from multi_table_reader.tables
+      ga4_table:    ga4
+      view_event:   view_item       # GA4 event_name for page views
+      cart_event:   add_to_cart     # GA4 event_name for cart events
+
+    # inventory_features config
+    inventory_features:
+      inventory_table: inventory    # key from multi_table_reader.tables
+      stock_col:       stock        # column name in inventory_clean
+
+    # competitor_pricing config
+    competitor_pricing:
+      competitor_table: competitor  # key from multi_table_reader.tables
+      sku_table:        sku
+      price_table:      price
+      join_key:         display_name  # bridge: competitor.display_name → sku.display_name
+
+  # ── Stage 3: audit_columns (pipeline seed only) ───────────
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date:      current_date
+      pipeline_name:       silver_merge_pipeline
+      source_system:       pricing_elasticity_silver_merge
+
+  # ── Stage 4: multi_table_writer ───────────────────────────
+  multi_table_writer:
+    outputs:
+
+      demand_signals:
+        connection:   silver_data_s3
+        path:         features/demand_signals    # → s3a://silver/features/demand_signals
+        mode:         overwrite
+        merge_schema: true
+        partition_by:
+          - ingestion_date
+
+      inventory_features:
+        connection:   silver_data_s3
+        path:         features/inventory_features
+        mode:         overwrite
+        merge_schema: true
+        partition_by:
+          - ingestion_date
+
+      competitor_pricing:
+        connection:   silver_data_s3
+        path:         features/competitor_pricing
+        mode:         overwrite
+        merge_schema: true
+        partition_by:
+          - ingestion_date

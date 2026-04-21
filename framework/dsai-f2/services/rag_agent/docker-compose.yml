@@ -1,0 +1,30 @@
+version: "3.9"
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.8.3
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  rag-framework:
+    container_name: rag-framework
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rag-framework:latest
+    depends_on:
+      - qdrant
+    ports:
+      - "8000:8000"
+    environment:
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+    volumes:
+      - D:/data/uploads:/data/uploads
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+volumes:
+  qdrant_data:

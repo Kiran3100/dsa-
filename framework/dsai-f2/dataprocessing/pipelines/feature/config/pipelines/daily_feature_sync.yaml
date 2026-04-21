@@ -1,0 +1,15 @@
+pipeline_id: "batch_standard_flow"
+description: "Standard flow for offline feature generation"
+
+# Steps are fixed, only the logic inside them comes from the Job YAML
+sequence:
+  - step: "validation"
+    processor: "stats_validator"
+  - step: "transformation"
+    processor: "dynamic_feature_processor" # Runs Num/Cat/Text from Job YAML
+  - step: "assembly"
+    processor: "feature_assembler"
+  - step: "output_offline"
+    processor: "delta_offline_sink"
+  - step: "output_online"
+    processor: "redis_online_sink"

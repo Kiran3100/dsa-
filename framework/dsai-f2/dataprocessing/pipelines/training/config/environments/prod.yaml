@@ -1,0 +1,22 @@
+env: "prod"
+
+# Production Spark Tuning
+spark_config:
+  spark.master: "k8s://https://kubernetes.default.svc"
+  spark.executor.instances: "10"
+  spark.executor.cores: "4"
+  spark.executor.memory: "16g"
+  spark.driver.memory: "8g"
+  spark.memory.fraction: "0.8"
+  spark.sql.shuffle.partitions: "200"
+
+# Infrastructure Connections (Ozone / Kafka)
+storage:
+  type: "ozone"
+  endpoint: "o3fs://bucket.volume.om-service/"
+  access_key: "${PROD_OZONE_KEY}"
+  secret_key: "${PROD_OZONE_SECRET}"
+
+mlflow:
+  tracking_uri: "http://mlflow-internal.prod.ai:5000"
+  registry_uri: "mysql+pymysql://user:pass@db-host:3306/mlflow"

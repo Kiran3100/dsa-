@@ -1,0 +1,50 @@
+pricing:
+  tolerance: 0.05
+  max_price_increase_pct: 10
+  competitor_cap_enabled: true
+
+ml:
+  default_model: xgboost
+  model_registry_path: data/raw/ml/models
+  active_model_version: v1.0
+
+paths:
+  output_dir: data/output
+  summary_dir: data/output/summaries
+  logs_dir: logs
+
+system:
+  environment: dev
+
+features:
+  enable_rule_pricing: true
+  enable_ai_pricing: true
+  enable_hybrid_mode: true
+  enable_competitor_cap: true
+  enable_alert_override: true
+
+mlflow:
+  #tracking_uri: http://localhost:5000
+  tracking_uri: http://mlflow:5000
+  experiment_name: dynamic_pricing_models
+  artifact_location: mlruns
+  registry_model_name: dynamic_pricing_model
+  use_registry: true
+  challenger_model: dynamic_pricing_linear
+  champion_model: dynamic_pricing_xgboost
+  champion_stage: Production
+  challenger_stage: Staging
+
+ml_training:
+  enable_hyperparameter_tuning:   "true"
+  tuning_method: random_search
+  tuning_trials: 20
+  xgboost_search_space:
+    max_depth: [3,5,7,9]
+    learning_rate: [0.01,0.05,0.1]
+    n_estimators: [100,200,300]
+    subsample: [0.7,0.8,1.0]
+    colsample_bytree: [0.7,0.8,1.0]
+
+http_file_server:
+  url : http://localhost:8002/

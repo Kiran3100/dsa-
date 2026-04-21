@@ -1,0 +1,204 @@
+# ==========================================================
+# BASE CONFIG — DSAI Feature Pipeline
+# Location: pipelines/feature/config/base_config.yaml
+# ==========================================================
+#
+# NOTE: Two base_config.yaml files exist in this project:
+#   1. pipelines/feature/config/base_config.yaml       ← THIS FILE
+#      Contains Spark + S3A Ozone config. Used by launcher + SparkBuilder.
+#   2. pipelines/feature/config/store_configs/base_config.yaml
+#      Contains only generic defaults (no Spark, no S3A). Do NOT edit
+#      this one for Spark settings.
+#
+# JVM MEMORY CRASH FIX:
+# ──────────────────────
+# Error: os::commit_memory failed → Native memory allocation failed
+#        The paging file is too small for this operation to complete
+#
+# Cause: spark.driver.memory was 4g but Windows page file was too small
+#        to back the full JVM heap. Multiple full S3A table scans (from
+#        count() calls in silver_reader_stage) exhausted the address space.
+#
+# Fix 1: Increase spark.driver.memory to give JVM more declared heap space.
+#        Windows will allocate page file backing as needed.
+#        (count() calls have also been removed from silver_reader_stage)
+#
+# Fix 2: Set spark.sql.shuffle.partitions low (8) to reduce shuffle memory.
+#
+# Fix 3: Enable off-heap memory for Spark to reduce JVM heap pressure.
+# ==========================================================
+# ==========================================================
+# BASE CONFIG — DSAI Feature Pipeline
+# Location: config/base_config.yaml
+# ==========================================================
+#
+# THIS IS A GLOBAL DEFAULT FILE — NOT A PIPELINE DEFINITION.
+# It provides Spark settings, validation thresholds, and sink defaults.
+# It must NOT define a stages: block.
+#
+# WHY stages: WAS REMOVED:
+#   base_config.yaml previously had:
+#     stages:
+#       - name: data_health_check
+#         type: stats_validator
+#       - name: feature_assembly
+#         type: feature_assembler
+#
+#   FeatureConfigLoader merges all loaded YAMLs. When base_config.yaml
+#   defines stages:, those become the starting value of full_config["stages"].
+#   If the pipeline YAML's stages block is merged with dict.update(), it
+#   REPLACES this list — but only if it loads AFTER base_config.
+#   If for any reason the merge order is different or the pipeline stages
+#   key is not present yet, the base_config stages win and run first.
+#
+#   This caused:
+#     Stage 1: data_health_check (stats_validator) — df = None (no upstream)
+#     stats_validator.process(None) → returns None
+#     feature_executor raises: "Stage returned None instead of DataFrame"
+#
+#   FIX: Stages belong ONLY in pipeline YAMLs (pricing_feature_pipeline.yaml).
+#   base_config.yaml is a global defaults file and must not define stages.
+#
+# S3A ENDPOINT FIX:
+#   http://localhost:9878  (NOT ozone-s3g:9878 — only resolves inside Docker)
+#   Spark runs on Windows host → must use localhost + mapped port.
+# ==========================================================
+
+#   python -m src.feature_launcher --job pricing_job --env dev
+# ==========================================================
+
+# ── Job Identity ──────────────────────────────────────────────────────────────
+job:
+  name:        pricing_job
+  description: "Gold layer feature engineering for Dynamic Pricing Engine"
+  environment: dev
+  version:     "1.0"
+  tags:
+    - gold
+    - feature-engineering
+    - pricing
+    - dynamic-pricing
+
+# ── Pipeline Reference ─────────────────────────────────────────────────────────
+# The launcher reads this key and loads:
+#   config/pipelines/pricing_feature_pipeline.yaml
+# That file defines all 10 stages and their default params.
+pipeline: pricing_feature_pipeline
+
+# ── Engine ─────────────────────────────────────────────────────────────────────
+engine: spark
+
+# ── Base Config Extension ──────────────────────────────────────────────────────
+extends: "base_config.yaml"
+
+job_id: "pricing_features_v1"
+
+io:
+  input_path: s3a://silver/features/demand_signals
+  input_format: delta
+
+  join_sources:
+    inventory:
+      path: s3a://silver/features/inventory_features
+      format: delta
+      join_key: sku_id
+      join_type: left
+
+    competitor:
+      path: s3a://silver/features/competitor_pricing
+      format: delta
+      join_key: sku_id
+      join_type: left
+
+output:
+  path: s3a://gold/pricing/features
+metadata:
+  version: "1.0"
+  owner: "dsai_platform_team"
+
+spark_defaults:
+  app_name: "DSAI_Feature_Job"
+  master:   "local[*]"
+  log_level: "WARN"
+
+  configs:
+    # ── Delta Lake ─────────────────────────────────────────────────────────
+    spark.sql.extensions: "io.delta.sql.DeltaSparkSessionExtension"
+    spark.sql.catalog.spark_catalog: "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+    spark.databricks.delta.schema.autoMerge.enabled: "true"
+
+    # ── Memory — increased to prevent Windows JVM page file exhaustion ─────
+    # If this still crashes, increase spark.driver.memory further (e.g. "8g")
+    # or reduce Windows background processes to free address space.
+    spark.driver.memory:          "6g"
+    spark.driver.maxResultSize:   "2g"
+
+    # ── Off-heap memory — reduces JVM heap pressure on Windows ────────────
+    spark.memory.offHeap.enabled: "true"
+    spark.memory.offHeap.size:    "2g"
+
+    # ── Shuffle partitions — keep small for local mode with ~1000 rows ────
+    spark.sql.shuffle.partitions: "8"
+    spark.sql.adaptive.enabled:   "true"
+
+    # ── Reduce Spark DAG string size (avoids truncation warnings) ─────────
+    spark.sql.debug.maxToStringFields: "50"
+
+    # ── Ozone S3A Credentials ──────────────────────────────────────────────
+    # Matches docker-compose.ozone.yml:
+    #   environment:
+    #     AWS_ACCESS_KEY_ID:     ozone_access
+    #     AWS_SECRET_ACCESS_KEY: ozone_secret
+    fs.s3a.access.key: "ozone_access"
+    fs.s3a.secret.key: "ozone_secret"
+
+    # ── Ozone S3 Gateway Endpoint ──────────────────────────────────────────
+    # Running Spark on Windows host → localhost:9878
+    # (Port 9878 mapped from ozone-s3g container in docker-compose.ozone.yml)
+    fs.s3a.endpoint: "http://localhost:9878"
+
+    # ── Fix 403: disable getBucketRegion() call ────────────────────────────
+    fs.s3a.endpoint.region: "us-east-1"
+
+    # ── Fix 403: disable bucket existence probe ────────────────────────────
+    fs.s3a.bucket.probe: "0"
+
+    # ── Credential provider — bypass AWS chain ─────────────────────────────
+    fs.s3a.aws.credentials.provider: "org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider"
+
+    # ── Connection settings ────────────────────────────────────────────────
+    fs.s3a.path.style.access:      "true"
+    fs.s3a.impl:                   "org.apache.hadoop.fs.s3a.S3AFileSystem"
+    fs.s3a.connection.ssl.enabled: "false"
+    fs.s3a.attempts.maximum:       "3"
+    fs.s3a.connection.timeout:     "200000"
+    fs.s3a.connection.maximum:     "50"
+
+    # ── Performance ────────────────────────────────────────────────────────
+    fs.s3a.fast.upload:        "true"
+    fs.s3a.fast.upload.buffer: "bytebuffer"
+    fs.s3a.multipart.size:     "67108864"
+
+    # ── Delta Log Store for Ozone ──────────────────────────────────────────
+    spark.delta.logStore.class:    "io.delta.storage.S3SingleDriverLogStore"
+    #spark.delta.logStore.s3a.impl: "io.delta.storage.S3SingleDriverLogStore"
+
+# ==========================================================
+validation_defaults:
+  max_null_pct:         5.0
+  drift_threshold_psi:  0.2
+  correlation_threshold: 0.95
+
+sinks_defaults:
+  offline:
+    format: "delta"
+    mode:   "overwrite"
+  online:
+    ttl:        86400
+    key_prefix: "fg"
+
+stages:
+  - name: "data_health_check"
+    type: "stats_validator"
+  - name: "feature_assembly"
+    type: "feature_assembler"

@@ -1,0 +1,40 @@
+# =============================================================
+# config/pipelines/silver_clean_pipeline.yaml
+# -------------------------------------------------------------
+# Shared pipeline for all Silver Clean jobs.
+#
+# IMPORTANT — stage order:
+#   {{transform_stage}} runs BEFORE column_validator because:
+#   - competitor_parser must explode results[] first so that
+#     name/summary columns exist before validation
+#   - explode_array (GA4) must unwrap items[] before validator
+#     checks for event_name/sku_id
+#   - skip sources (sku/price/inventory/orders) are unaffected
+#     since skip is a no-op
+# =============================================================
+
+pipeline_name: silver_clean_pipeline
+layer: silver
+type: batch
+
+execution:
+  retry_count: 2
+  retry_delay_seconds: 30
+  fail_fast: true
+
+monitoring:
+  enable_metrics: true
+  enable_stage_logging: true
+
+stages:
+  - bronze_reader
+  - "{{transform_stage}}"       # FIRST: explode_array | competitor_parser | skip
+  - column_validator            # AFTER transform — columns now exist
+  - column_alias_resolver
+  - rename_columns
+  - cast_types
+  - null_handler_stage
+  - select_columns
+  - duplicate_removal
+  - audit_columns
+  - silver_writer

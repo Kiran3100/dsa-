@@ -1,0 +1,8 @@
+{
+  "column": "list_price",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 5.0,
+    "max": 243.06777041942593
+  }
+}

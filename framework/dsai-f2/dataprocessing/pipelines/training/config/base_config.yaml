@@ -1,0 +1,23 @@
+framework_version: "2.0"
+log_level: "INFO"
+
+# Default Spark Engine Settings (Can be overridden by env)
+spark_defaults:
+  spark.app.name: "DSAI_General_Job"
+  spark.sql.extensions: "io.delta.sql.DeltaSparkSessionExtension"
+  spark.sql.catalog.spark_catalog: "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+  spark.hadoop.fs.s3a.impl: "org.apache.hadoop.fs.s3a.S3AFileSystem"
+  spark.delta.logStore.class: "org.apache.spark.sql.delta.storage.S3SingleDriverLogStore"
+
+# Global Retry Strategy
+global_retry:
+  max_retries: 3
+  delay_seconds: 10
+  retryable_exceptions: 
+    - "PySparkException"
+    - "AnalysisException"
+    - "ServiceUnavailable"
+
+# Default Paths
+artifact_root: "./artifacts"
+temp_dir: "/tmp/dsai_train/"

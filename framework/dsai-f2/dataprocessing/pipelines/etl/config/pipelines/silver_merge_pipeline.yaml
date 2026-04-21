@@ -1,0 +1,40 @@
+# =============================================================
+# config/pipelines/silver_merge_pipeline.yaml
+# -------------------------------------------------------------
+# Pipeline for the Silver Merge layer.
+#
+# Reads all Silver Clean tables → builds feature groups →
+# writes each feature group to Silver Features layer.
+#
+# Stage flow:
+#   1. multi_table_reader  — loads all silver/clean tables into context
+#   2. feature_builder     — builds demand_signals, inventory_features,
+#                            competitor_pricing from context tables
+#   3. audit_columns       — adds lineage cols to pipeline seed df
+#                            (feature DFs get audit cols in multi_table_writer)
+#   4. multi_table_writer  — reads feature DFs from context, writes
+#                            each to its silver/features/ path
+#
+# NOTE: audit_columns here applies to the pipeline seed DataFrame only.
+# Each feature DataFrame gets its own audit columns (ingestion_timestamp,
+# ingestion_date, source_system) applied inside multi_table_writer.
+# =============================================================
+
+pipeline_name: silver_merge_pipeline
+layer: silver
+type: batch
+
+execution:
+  retry_count: 2
+  retry_delay_seconds: 30
+  fail_fast: true
+
+monitoring:
+  enable_metrics: true
+  enable_stage_logging: true
+
+stages:
+  - multi_table_reader
+  - feature_builder
+  - audit_columns
+  - multi_table_writer

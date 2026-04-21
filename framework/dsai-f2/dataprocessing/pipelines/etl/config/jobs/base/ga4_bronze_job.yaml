@@ -1,0 +1,55 @@
+# ==========================================================
+# BRONZE JOB — ga4_events.json
+# ----------------------------------------------------------
+# Source      : ga4_events.json (local / S3)
+# Stage       : json_ingestion
+# Target      : bronze/ga4  (Delta)
+# Layer       : Bronze
+# Feature Group: Pricing & Elasticity — Demand Signals
+#
+# Notes:
+#   GA4 exports are typically newline-delimited JSON (one
+#   event object per line). Set multiline: false for that
+#   format. If the file is a single large JSON array,
+#   set multiline: true.
+# ==========================================================
+
+job:
+  name: ga4_bronze_job
+  environment: dev
+  tags: [bronze, ingestion, json, ga4, events, demand, pricing, elasticity]
+
+pipeline: bronze_ingestion_pipeline
+engine: spark
+source_stage: json_ingestion
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  source: local_json
+  target: raw_data_s3
+
+source:
+  connection: local_json
+  path: "ga4_events.json"
+  multiline: true          # true -> single JSON array file
+                            # false → newline-delimited (one object per line)
+
+target:
+  connection: raw_data_s3
+  format: delta
+  path: ga4
+  write_options:
+    mode: append
+    merge_schema: true
+    partition_by:
+      - ingestion_date
+
+stage_params:
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: bronze_ingestion_pipeline
+      source_system: ga4_json
+      source_file: "ga4_events.json"

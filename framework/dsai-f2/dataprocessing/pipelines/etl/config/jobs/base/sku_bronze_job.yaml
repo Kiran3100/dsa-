@@ -1,0 +1,50 @@
+# ==========================================================
+# BRONZE JOB — sku.csv
+# ----------------------------------------------------------
+# Source      : sku.csv (local / S3)
+# Stage       : csv_ingestion (reuse)
+# Target      : bronze/sku  (Delta)
+# Layer       : Bronze
+# Feature Group: Pricing & Elasticity
+# ==========================================================
+
+job:
+  name: sku_bronze_job
+  environment: dev
+  tags: [bronze, ingestion, csv, sku, pricing, elasticity]
+
+pipeline: bronze_ingestion_pipeline
+engine: spark
+source_stage: csv_ingestion
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  source: local_csv
+  target: raw_data_s3
+
+source:
+  connection: local_csv
+  path: "sku.csv"
+  delimiter: ","
+  header: true
+  encoding: utf-8
+
+target:
+  connection: raw_data_s3
+  format: delta
+  path: sku
+  write_options:
+    mode: append
+    merge_schema: true
+    partition_by:
+      - ingestion_date
+
+stage_params:
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: bronze_ingestion_pipeline
+      source_system: sku_csv
+      source_file: "sku.csv"

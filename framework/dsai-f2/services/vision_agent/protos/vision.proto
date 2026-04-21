@@ -1,0 +1,31 @@
+syntax = "proto3";
+import "google/protobuf/struct.proto";
+
+package vision;
+
+option java_multiple_files = true;
+option java_package = "com.company.oe.vision";
+option java_outer_classname = "VisionProto";
+
+service VisionService {
+  rpc ExtractText (FlinkEvent) returns (VisionResponse);
+}
+// Uniform FlinkEvent — same as all other services
+
+message FlinkEvent {
+  string correlation_id = 1;
+  string user_id = 2;
+  repeated string user_roles = 3;
+  string raw_query = 4;
+  string label_type = 5;
+ google.protobuf.Struct metadata = 6; 
+ }
+
+message VisionResponse {
+  string correlation_id = 1;
+  string extracted_text = 2;
+  string file_type = 4;
+  int32 char_count = 5;
+  bool success = 6;
+  string error = 7;
+}

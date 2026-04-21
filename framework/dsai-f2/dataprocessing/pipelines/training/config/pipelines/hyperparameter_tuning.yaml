@@ -1,0 +1,26 @@
+pipeline_name: "xgboost_tuning_pipeline"
+
+# Sequence of execution
+pipeline_stages:
+  - type: "data_splitter"
+    params:
+      test_size: 0.2
+      stratify: false
+
+  - type: "optuna_tuner"
+    params:
+      n_trials: 50
+      metric: "rmse"
+      direction: "minimize"
+
+  - type: "xgb_trainer"
+    params:
+      use_best_params: true  # This tells trainer to pick results from optuna_tuner
+
+  - type: "regression_eval"
+    params:
+      metrics: ["rmse", "mae", "r2"]
+
+  - type: "model_metadata_store"
+    params:
+      save_format: "json"

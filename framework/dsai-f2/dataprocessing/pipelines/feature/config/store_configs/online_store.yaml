@@ -1,0 +1,7 @@
+store_name: "production_redis"
+connection:
+  host: "redis-cluster.internal.com"
+  port: 6379
+  timeout: 2000
+security:
+  secret_name: "kv-redis-prod-key"

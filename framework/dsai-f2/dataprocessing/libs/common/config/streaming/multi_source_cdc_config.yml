@@ -1,0 +1,73 @@
+# Multi-Source CDC Streaming Configuration
+# Demonstrates orchestrating multiple database CDC streams
+
+# Global settings
+domain_id: "multi_db_cdc"
+
+# Spark configuration
+spark:
+  spark.sql.extensions: "io.delta.sql.DeltaSparkSessionExtension"
+  spark.sql.catalog.spark_catalog: "org.apache.spark.sql.delta.catalog.DeltaCatalog"
+  spark.executor.memory: "2g"
+  spark.driver.memory: "1g"
+  log_level: "WARN"
+
+# CDC Sources configuration
+sources:
+  # MySQL Source - Inventory Database
+  - name: "mysql_inventory"
+    kafka:
+      bootstrap_servers: "localhost:9092"
+      topics:
+        - "mysql-server.inventory.customers"
+        - "mysql-server.inventory.orders"
+      group_id: "dsai-cdc-mysql-inventory"
+      starting_offsets: "latest"
+
+    processing:
+      filter_operations: ["c", "u", "d"] # INSERT, UPDATE, DELETE only
+      checkpoint_location: "/tmp/checkpoints/cdc/mysql_inventory"
+
+    output:
+      mode: "append"
+      format: "delta"
+      path: "/data/cdc/mysql/inventory"
+
+  # PostgreSQL Source - Shop Database
+  - name: "postgres_shop"
+    kafka:
+      bootstrap_servers: "localhost:9092"
+      topics:
+        - "postgres-server.public.products"
+        - "postgres-server.public.categories"
+      group_id: "dsai-cdc-postgres-shop"
+      starting_offsets: "latest"
+
+    processing:
+      filter_operations: ["c", "u", "d"]
+      filter_tables: ["products", "categories"] # Only these tables
+      checkpoint_location: "/tmp/checkpoints/cdc/postgres_shop"
+
+    output:
+      mode: "append"
+      format: "delta"
+      path: "/data/cdc/postgres/shop"
+
+  # MongoDB Source - CRM Database
+  - name: "mongo_crm"
+    kafka:
+      bootstrap_servers: "localhost:9092"
+      topics:
+        - "mongo-server.crm.customers"
+        - "mongo-server.crm.interactions"
+      group_id: "dsai-cdc-mongo-crm"
+      starting_offsets: "latest"
+
+    processing:
+      filter_operations: ["c", "u", "d"]
+      checkpoint_location: "/tmp/checkpoints/cdc/mongo_crm"
+
+    output:
+      mode: "append"
+      format: "delta"
+      path: "/data/cdc/mongo/crm"

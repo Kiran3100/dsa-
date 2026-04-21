@@ -1,0 +1,5 @@
+LABEL = "label"
+SCORE = "score"
+LABELS = "labels"
+SCORES="SCORES"
+PORT="[::]:50052"

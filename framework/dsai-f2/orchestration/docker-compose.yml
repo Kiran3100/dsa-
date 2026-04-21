@@ -1,0 +1,232 @@
+
+networks:
+  framework-network:
+    driver: bridge
+  telemetry_otel-network:
+    external: true   
+ 
+services:
+  # ============================================================================
+  # INFRASTRUCTURE - Kafka
+  # ============================================================================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - framework-network
+    restart: unless-stopped
+ 
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+    networks:
+      - framework-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Kafka topic initializer - creates topics on startup
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+      - framework-network
+    command: >
+      bash -c "
+        echo 'Waiting for Kafka to be ready...' &&
+        cub kafka-ready -b kafka:9092 1 30 &&
+        echo 'Creating Kafka topics...' &&
+        kafka-topics --create --if-not-exists --bootstrap-server kafka:9092 --partitions 3 --replication-factor 1 --topic input.text &&
+        kafka-topics --create --if-not-exists --bootstrap-server kafka:9092 --partitions 3 --replication-factor 1 --topic processing.text &&
+        kafka-topics --create --if-not-exists --bootstrap-server kafka:9092 --partitions 3 --replication-factor 1 --topic output.text &&
+        echo 'Topics created successfully!' &&
+        kafka-topics --list --bootstrap-server kafka:9092
+      "
+    restart: "no"
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    networks:
+      - framework-network
+    restart: unless-stopped
+ 
+  # ============================================================================
+  # FRAMEWORK SERVICES
+  # ============================================================================
+  
+  # API Gateway - Main entry point (renamed from kafka-service)
+  kafka-service:
+    build:
+      context: ./kafka-service
+      dockerfile: Dockerfile
+    container_name: kafka-service
+    working_dir: /app
+    volumes:
+      - ./kafka-service/app:/app
+    command: python -m uvicorn main:app --host 0.0.0.0 --port 7070
+    ports:
+      - "7070:7070"
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - INPUT_TOPIC=input.text
+      - OUTPUT_TOPIC=output.text
+      - RESPONSE_TIMEOUT=60
+      - GAURDRAIL_SERVICE_HOST=host.docker.internal
+      - GAURDRAIL_SERVICE_PORT=50055
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    networks:
+      - framework-network
+      - telemetry_otel-network 
+ 
+  flink-jobmanager:
+    build:
+      context: ./flink-service
+      dockerfile: Dockerfile
+    container_name: flink-jobmanager
+    ports:
+      - "8081:8081"
+    command: jobmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 2
+    networks:
+      - framework-network
+      
+    restart: unless-stopped
+ 
+  flink-taskmanager:
+    build:
+      context: ./flink-service
+      dockerfile: Dockerfile
+    container_name: flink-taskmanager
+    depends_on:
+      - flink-jobmanager
+    command: taskmanager
+    environment:
+      - |
+        FLINK_PROPERTIES=
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 2
+    networks:
+      - framework-network
+    restart: unless-stopped
+ 
+  # Flink Processing Job
+  flink-service:
+    build:
+      context: ./flink-service
+      dockerfile: Dockerfile
+    container_name: flink-service
+    working_dir: /app
+    environment:
+      - PYTHONPATH=/app
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - INPUT_TOPIC=input.text
+      - PROCESSING_TOPIC=processing.text
+      - TOPIC_SERVICE_HOST=host.docker.internal
+      - TOPIC_SERVICE_PORT=50052
+      - SENTIMENT_SERVICE_HOST=host.docker.internal
+      - SENTIMENT_SERVICE_PORT=50053
+      - NER_SERVICE_HOST=host.docker.internal
+      - NER_SERVICE_PORT=50054
+      - ANOMALY_SERVICE_HOST=host.docker.internal
+      - ANOMALY_SERVICE_PORT=50056
+      - VISION_SERVICE_HOST=host.docker.internal
+      - VISION_SERVICE_PORT=50057
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      flink-jobmanager:
+        condition: service_started
+      flink-taskmanager:
+        condition: service_started
+    networks:
+      - framework-network
+      - telemetry_otel-network 
+    command: >
+      bash -c "
+      echo 'Waiting for Flink cluster...' && 
+      sleep 15 && 
+      echo 'Cancelling any existing jobs...' && 
+      /opt/flink/bin/flink list --jobmanager flink-jobmanager:8081 | grep RUNNING | awk '{print \$4}' | xargs -I {} /opt/flink/bin/flink cancel {} --jobmanager flink-jobmanager:8081 || true &&
+      sleep 5 &&
+      echo 'Submitting new Flink job...' && 
+      /opt/flink/bin/flink run --jobmanager flink-jobmanager:8081 --python /app/main.py --detached && 
+      echo 'Job submitted!' && 
+      /opt/flink/bin/flink list --jobmanager flink-jobmanager:8081 && 
+      tail -f /dev/null
+      "
+    restart: unless-stopped
+
+  # Router Service - Orchestrates final agents
+  routing-service:
+    build:
+      context: ./routing-service
+      dockerfile: Dockerfile
+    container_name: routing-service
+    working_dir: /app
+    volumes:
+      - ./routing-service/app:/app
+    ports:
+      - "8002:8002"
+    environment:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - PROCESSING_TOPIC=processing.text
+      - OUTPUT_TOPIC=output.text
+      # Final agent URLs - update these with your actual endpoints
+      - RAG_URL=http://host.docker.internal:9091/rag
+      - API_URL=http://host.docker.internal:9091/api
+      - CUSTOM_URL=http://host.docker.internal:9091/custom
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    networks:
+      - framework-network
+      - telemetry_otel-network 

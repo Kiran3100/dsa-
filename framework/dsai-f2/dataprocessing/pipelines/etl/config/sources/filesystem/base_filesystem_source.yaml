@@ -1,0 +1,30 @@
+# ==========================================================
+# Base Filesystem Source Configuration Template
+# ----------------------------------------------------------
+# Used for reading files from FTP, SFTP, Local, or Cloud storage.
+#
+# To create new file source:
+# 1. Copy this file
+# 2. Rename (example: orders_ftp.yaml)
+# 3. Update path and file format
+# ==========================================================
+
+source_type: "filesystem"   # Must match source factory
+
+connection:
+  protocol: "s3"   # Supported: local | ftp | sftp | s3 | gcs | azure
+  host: "localhost"        # Required for FTP/SFTP
+  port: 21                 # FTP port (if applicable)
+  username: "user"         # Optional (for FTP/SFTP)
+  password: "password"     # Optional
+
+read:
+  path: "/data/orders/"    # File or directory path
+  format: "csv"            # csv | json | parquet | avro
+  header: true             # For CSV
+  infer_schema: true
+
+options:
+  recursive_lookup: false  # Read subfolders
+  delimiter: ","           # CSV delimiter
+  multi_line: false

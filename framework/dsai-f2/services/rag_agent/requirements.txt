@@ -1,0 +1,10 @@
+fastapi==0.110.0
+uvicorn==0.27.1
+pydantic==2.6.1
+qdrant-client==1.8.0
+pymupdf==1.25.5
+openai==2.15.0
+python-dotenv
+pyyaml
+google-genai
+google-generativeai

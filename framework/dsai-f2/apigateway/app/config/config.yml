@@ -1,0 +1,51 @@
+development:
+  database:
+    drivername: "mysql+pymysql"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+    host: "${DB_HOST}"
+    port: ${DB_PORT}
+    database: "${DB_NAME}"
+
+qa:
+  database:
+    drivername: "mysql+pymysql"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+    host: "${DB_HOST}"
+    port: ${DB_PORT}
+    database: "${DB_NAME}"
+
+production:
+  database:
+    drivername: "mysql+pymysql"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+    host: "${DB_HOST}"
+    port: ${DB_PORT}
+    database: "${DB_NAME}"
+
+sqlserver_dev:
+  database:
+    drivername: "mssql+pyodbc"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+    host: "${DB_HOST}"
+    port: ${DB_PORT}
+    database: "${DB_NAME}"
+    query:
+      driver: "ODBC Driver 17 for SQL Server"
+
+oracle_dev:
+  database:
+    drivername: "oracle+cx_oracle"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+    host: "${DB_HOST}"
+    port: ${DB_PORT}
+    database: "${DB_NAME}"
+
+sqlite_dev:
+  database:
+    drivername: "sqlite"
+    database: "./saas_dev.db"

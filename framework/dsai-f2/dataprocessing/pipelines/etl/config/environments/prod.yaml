@@ -1,0 +1,17 @@
+# Production Environment Configuration
+# Environment-specific overrides for Spark and storage configuration.
+# Loaded after base_config.yaml and overrides global defaults.
+
+spark:
+  app_name: "DS_AI_Pipeline_PROD"
+  master: "yarn"
+  configs:
+    spark.sql.shuffle.partitions: "400"
+    spark.executor.memory: "4g"
+    spark.executor.cores: "2"
+
+#ofs://ozone_manager/vol/bucket/ -- ozone URL curretly local URLs
+storage:
+  base_path: "/mnt/datalake/prod"
+  bronze_path: "/mnt/datalake/prod/bronze"
+  silver_path: "/mnt/datalake/prod/silver"

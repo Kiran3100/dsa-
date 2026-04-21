@@ -1,0 +1,83 @@
+# =============================================================
+# config/jobs/silver/clean/inventory_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for inventory.xlsx
+#
+# POC equivalent: load_inventory()
+#   - detect stock alias: stock_level OR quantity → stock
+#   - rename catalog_ref_id → sku_id
+#   - return df[["sku_id", "stock"]]
+#
+# Output: s3a://silver/inventory_clean
+#   sku_id  string   PK (renamed from catalog_ref_id)
+#   stock   integer  stock level (renamed from stock_level or quantity)
+# =============================================================
+
+job_name: inventory_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: inventory
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+transform_stage: skip
+
+target:
+  connection: silver_data_s3
+  path: inventory_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+
+  column_validator:
+    required: [catalog_ref_id]    # POC: raises if catalog_ref_id missing
+
+  column_alias_resolver:
+    # POC: if "stock_level" in df.columns → stock_col = "stock_level"
+    #      elif "quantity" in df.columns  → stock_col = "quantity"
+    #      else: raise Exception(...)
+    stock: [stock_level, quantity]
+
+  rename_columns:
+    # POC: df.rename(columns={"catalog_ref_id": "sku_id", stock_col: "stock"})
+    # Note: stock alias is already resolved to "stock" by column_alias_resolver
+    catalog_ref_id: sku_id
+
+  cast_types:
+    stock: integer                # bronze lands as string
+
+  null_handler_stage:
+    required_columns:
+      - sku_id
+    fill_columns:
+      stock: 0                    # null stock → 0 (not a missing row, just no stock)
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/inventory_clean
+
+  select_columns:
+    columns:
+      - sku_id
+      - stock
+
+  duplicate_removal:
+    subset:
+      - sku_id
+    keep: first
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: inventory_silver

@@ -1,0 +1,91 @@
+# =============================================================
+# config/jobs/silver/clean/orders_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for purchased_order.xlsx
+#
+# POC equivalent: load_orders()
+#   - validate catalog_ref_id exists (raise if missing)
+#   - detect qty alias: quantity OR qty → quantity
+#   - rename catalog_ref_id → sku_id
+#   - return df[["sku_id", "quantity"]]
+#
+# Raw data reality (from actual xlsx):
+#   catalog_ref_id  → sku_id
+#   quantity        → quantity (cast to int)
+#   19 other columns dropped (commerce_item_id, type, version, etc.)
+#
+# Output: s3a://silver/orders_clean
+#   sku_id    string   PK (renamed from catalog_ref_id)
+#   quantity  integer  units ordered per line item
+# =============================================================
+
+job_name: orders_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: orders
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+transform_stage: skip
+
+target:
+  connection: silver_data_s3
+  path: orders_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+
+  column_validator:
+    # POC: if "catalog_ref_id" not in df.columns: raise Exception(...)
+    required: [catalog_ref_id]
+
+  column_alias_resolver:
+    # POC: qty_col = "quantity" if "quantity" in df.columns else "qty"
+    quantity: [quantity, qty]
+
+  rename_columns:
+    # POC: df.rename(columns={"catalog_ref_id": "sku_id", qty_col: "quantity"})
+    # Note: quantity already resolved by alias_resolver above
+    catalog_ref_id: sku_id
+
+  cast_types:
+    quantity: integer             # bronze lands as string
+
+  null_handler_stage:
+    # POC: implicitly drops rows with no sku/qty (join would discard them anyway)
+    required_columns:
+      - sku_id
+      - quantity
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/orders_clean
+
+  select_columns:
+    # POC: return df[["sku_id", "quantity"]]
+    # Drops: commerce_item_id, type, version, item_class_type, catalog_id,
+    #        external_id, catalog_key, product_id, site_id, quantity_with_fraction,
+    #        state, state_detail, price_info, order_ref, gwp, order_submitted_date, price
+    columns:
+      - sku_id
+      - quantity
+
+  duplicate_removal:
+    subset: []                    # keep all rows — multiple orders per sku_id is valid
+    keep: first
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: orders_silver

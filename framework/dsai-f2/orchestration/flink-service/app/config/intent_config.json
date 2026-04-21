@@ -1,0 +1,31 @@
+{
+  "rag_keywords": ["fetch", "document", "knowledge", "read", "retrieve", "summary", "info", "details","refund"],
+  "api_integration_keywords": ["order_id", "customer_id", "invoice", "payment", "shipment", "account","refund"],
+  "prediction_keywords": ["predict", "forecast", "anomaly", "trend", "demand", "estimate"],
+  "thresholds": {
+    "anomaly_score": 0.7
+  },
+  "topic_to_intents": {
+    "risk_analysis": ["get_risk_status", "analyze_risk_impact"],
+    "customer_issue": ["fetch_order", "fetch_payment_status"],
+    "maintenance": ["predict_failure", "check_anomaly"]
+  },
+  "intent_to_apis": {
+    "get_risk_status": ["risk_engine_api"],
+    "analyze_risk_impact": ["risk_engine_api", "audit_log_api", "notification_api"],
+    "fetch_order": ["order_api"],
+    "fetch_payment_status": ["payment_api"],
+    "predict_failure": ["prediction_api", "device_history_api"],
+    "check_anomaly": ["prediction_api"]
+  },
+  "api_aliases": {
+    "risk_engine_api": "rag",
+    "audit_log_api": "api_integration",
+    "notification_api": "api_integration",
+    "order_api": "api_integration",
+    "payment_api": "api_integration",
+    "prediction_api": "prediction",
+    "device_history_api": "api_integration"
+  }
+
+}

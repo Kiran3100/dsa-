@@ -1,0 +1,79 @@
+# =============================================================
+# config/jobs/silver/clean/price_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for price.csv
+#
+# POC equivalent: load_price()
+#   - detect price column alias: list_price / price / selling_price / mrp
+#   - rename detected alias → list_price
+#   - return df[["sku_id", "list_price"]]
+#
+# Output: s3a://silver/price_clean
+#   sku_id      string  PK
+#   list_price  double  our selling price
+# =============================================================
+
+job_name: price_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: price
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+transform_stage: skip
+
+target:
+  connection: silver_data_s3
+  path: price_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+
+  column_validator:
+    required: [sku_id]            # validate sku_id before alias resolution
+
+  column_alias_resolver:
+    # POC: if "list_price" not in df.columns:
+    #          for alt in ["price", "selling_price", "mrp"]:
+    #              if alt in df.columns: rename and break
+    list_price: [list_price, price, selling_price, mrp]
+
+  rename_columns: {}              # no fixed renames needed
+
+  cast_types:
+    list_price: double            # bronze lands everything as string
+
+  null_handler_stage:
+    required_columns:
+      - sku_id
+      - list_price
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/price_clean
+
+  select_columns:
+    columns:
+      - sku_id
+      - list_price
+
+  duplicate_removal:
+    subset:
+      - sku_id
+    keep: first
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: price_silver

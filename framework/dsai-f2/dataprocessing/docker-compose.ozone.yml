@@ -1,0 +1,117 @@
+# docker-compose.ozone.yml
+x-ozone-common: &ozone-common
+  image: apache/ozone:1.4.0
+  networks:
+    - ozone-net
+  restart: unless-stopped
+  # ← REMOVED env_file — .env.ozone was causing OZONE-SITE.XML_ conflicts
+
+services:
+
+  ozone-scm: # ozone-storage-container-manager
+    <<: *ozone-common
+    user: root
+    container_name: ozone-scm
+    hostname: ozone-scm
+    ports:
+      - "9876:9876"
+      - "9860:9860"
+      - "9861:9861"
+      - "9863:9863"   # ← ADD: Block Location Protocol port
+    volumes:
+      - ozone-scm-data:/data/metadata
+      - ./scripts/ozone-scm-start.sh:/opt/start.sh
+      - ./config/ozone-site.xml:/opt/hadoop/etc/hadoop/ozone-site.xml:ro
+    command: ["bash", "-c", "tr -d '\r' < /opt/start.sh > /tmp/start.sh && bash /tmp/start.sh"]
+    environment:
+      # ← REMOVED all OZONE-SITE.XML_* — xml file handles everything
+      AWS_ACCESS_KEY_ID: ozone_access
+      AWS_SECRET_ACCESS_KEY: ozone_secret
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9876/"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  ozone-om: # ozone-metadata-manager
+    <<: *ozone-common
+    user: root
+    container_name: ozone-om
+    hostname: ozone-om
+    depends_on:
+      ozone-scm:
+        condition: service_healthy
+    ports:
+      - "9874:9874"
+      - "9862:9862"
+    volumes:
+      - ozone-om-data:/data/metadata
+      - ./scripts/ozone-om-start.sh:/opt/start.sh
+      - ./config/ozone-site.xml:/opt/hadoop/etc/hadoop/ozone-site.xml:ro
+    command: ["bash", "-c", "tr -d '\r' < /opt/start.sh > /tmp/start.sh && bash /tmp/start.sh"]
+    environment:
+      # ← REMOVED all OZONE-SITE.XML_* — xml file handles everything
+      AWS_ACCESS_KEY_ID: ozone_access
+      AWS_SECRET_ACCESS_KEY: ozone_secret
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9874/"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+
+  ozone-datanode: # ozone-data-node (stores actual data)
+    <<: *ozone-common
+    user: root
+    container_name: ozone-datanode
+    hostname: ozone-datanode
+    depends_on:
+      ozone-om:
+        condition: service_healthy
+    ports:
+      - "9882:9882"
+    volumes:
+      - ozone-dn-data:/data/hdds
+      - ./config/ozone-site.xml:/opt/hadoop/etc/hadoop/ozone-site.xml:ro  # ← ADD
+    environment:
+      AWS_ACCESS_KEY_ID: ozone_access       # ← REMOVED OZONE-SITE.XML_* vars
+      AWS_SECRET_ACCESS_KEY: ozone_secret
+    command: ["ozone", "datanode"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9882/"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+  ozone-s3g: # ozone-s3-gateway
+    <<: *ozone-common
+    container_name: ozone-s3g
+    hostname: ozone-s3g
+    depends_on:
+      ozone-datanode:
+        condition: service_healthy
+    ports:
+      - "9878:9878"
+    volumes:
+      - ./config/ozone-site.xml:/opt/hadoop/etc/hadoop/ozone-site.xml:ro  # ← ADD
+    environment:
+      AWS_ACCESS_KEY_ID: ozone_access       # ← REMOVED OZONE-SITE.XML_* vars
+      AWS_SECRET_ACCESS_KEY: ozone_secret
+    command: ["ozone", "s3g"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9878/"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+
+volumes:
+  ozone-scm-data:
+  ozone-om-data:
+  ozone-dn-data:
+
+networks:
+  ozone-net:
+    driver: bridge

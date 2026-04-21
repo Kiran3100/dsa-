@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+
+  <!-- Metadata -->
+  <property>
+    <name>ozone.metadata.dirs</name>
+    <value>/data/metadata</value>
+  </property>
+
+  <!-- SCM — all 3 ports must be explicit -->
+  <property>
+    <name>ozone.scm.names</name>
+    <value>ozone-scm</value>
+  </property>
+  <property>
+    <name>ozone.scm.client.address</name>
+    <value>ozone-scm:9860</value>        <!-- Client RPC -->
+  </property>
+  <property>
+    <name>ozone.scm.block.client.address</name>
+    <value>ozone-scm:9863</value>        <!-- ← CHANGE: was 9860, must be 9863 -->
+  </property>
+  <property>
+    <name>ozone.scm.datanode.address</name>
+    <value>ozone-scm:9861</value>        <!-- DataNode RPC -->
+  </property>
+  <property>
+    <name>ozone.scm.http-address</name>
+    <value>0.0.0.0:9876</value>
+  </property>
+
+  <!-- OM -->
+  <property>
+    <name>ozone.om.address</name>
+    <value>ozone-om:9862</value>
+  </property>
+  <property>
+    <name>ozone.om.http-address</name>
+    <value>0.0.0.0:9874</value>
+  </property>
+
+  <!-- DataNode -->
+  <property>
+    <name>hdds.datanode.dir</name>
+    <value>/data/hdds</value>
+  </property>
+
+  <!-- S3 Gateway -->
+  <property>
+    <name>ozone.s3g.http-address</name>
+    <value>0.0.0.0:9878</value>
+  </property>
+
+  <!-- Replication -->
+  <property>
+    <name>ozone.replication</name>
+    <value>1</value>
+  </property>
+  <property>
+    <name>ozone.replication.type</name>
+    <value>RATIS</value>
+  </property>
+
+  <!-- Safe mode -->
+  <property>
+    <name>hdds.scm.safemode.min.datanode</name>
+    <value>1</value>
+  </property>
+
+</configuration>

@@ -1,0 +1,58 @@
+# ==========================================================
+# STORE BASE CONFIG — DSAI Feature Pipeline
+# Location: config/store_configs/base_config.yaml
+# ==========================================================
+#
+# IMPORTANT: spark_defaults block has been REMOVED from this file.
+#
+# WHY IT WAS REMOVED:
+#   FeatureConfigLoader merges all loaded YAMLs using Python dict.update().
+#   This file was loaded AFTER config/base_config.yaml which contains
+#   spark_defaults.configs with all fs.s3a.* Ozone settings.
+#
+#   When Python merges:
+#     assembled["spark_defaults"] = this_file["spark_defaults"]
+#                                 = {app_name, serialization, log_level}
+#   It REPLACES the entire spark_defaults dict — including the configs: block —
+#   with only {app_name, serialization, log_level}. All fs.s3a.* keys disappear.
+#
+#   This caused the log to show:
+#     fs.s3a.endpoint = NOT SET
+#     fs.s3a.access.key = ozone_access  ← only this survived via .env.ozone fallback
+#     fs.s3a.aws.credentials.provider = NOT FOUND
+#     fs.s3a.path.style.access = NOT FOUND
+#
+# RULE: Only ONE file should define spark_defaults.
+#       That file is config/base_config.yaml.
+#       All other YAML files must NOT contain a spark_defaults block.
+#
+# If you need to override specific Spark settings per environment,
+# put them in config/environments/dev.yaml / qa.yaml / prod.yaml
+# under a separate key (e.g. spark_overrides:) and handle in the loader.
+# ==========================================================
+
+metadata:
+  version: "1.0"
+  owner: "dsai_platform_team"
+
+# ── Validation Thresholds ─────────────────────────────────────────────────────
+validation_defaults:
+  max_null_pct:          5.0
+  drift_threshold_psi:   0.2
+  correlation_threshold: 0.95
+
+# ── Sink Defaults ─────────────────────────────────────────────────────────────
+sinks_defaults:
+  offline:
+    format: "delta"
+    mode:   "merge"
+  online:
+    ttl:        86400
+    key_prefix: "fg"
+
+# ── Common Pipeline Stages (Template) ────────────────────────────────────────
+stages:
+  - name: "data_health_check"
+    type: "stats_validator"
+  - name: "feature_assembly"
+    type: "feature_assembler"

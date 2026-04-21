@@ -1,0 +1,25 @@
+# ==========================================================
+# Base Kafka Source Configuration Template
+# ----------------------------------------------------------
+# Used for reading streaming data from Kafka topics.
+#
+# To create new kafka source:
+# 1. Copy this file
+# 2. Rename (example: order_events.yaml)
+# 3. Update topic and broker details
+# ==========================================================
+
+source_type: "kafka"   # Must match source factory
+
+connection:
+  bootstrap_servers: "localhost:9092"
+  security_protocol: "PLAINTEXT"   # PLAINTEXT | SASL_SSL | SSL
+
+read:
+  topic: "order_events"
+  starting_offsets: "earliest"   # earliest | latest
+
+options:
+  fail_on_data_loss: false
+  max_offsets_per_trigger: 10000
+  include_headers: false

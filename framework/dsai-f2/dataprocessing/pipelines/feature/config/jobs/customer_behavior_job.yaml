@@ -1,0 +1,42 @@
+# Inherit everything from base
+extends: "base_config.yaml"
+
+job_id: "customer_behavior_v1"
+
+# 1. Data Source & Destination
+io:
+  input_path: C:/DSAI_Fusion_Dummy/Silver_Data
+  input_format: csv
+  output_path: D:/DSAI_Fusion_Dummy_Gold/Gold_Storage
+  output_format: delta
+  entity_id: cust_id
+  timestamp_col: ts
+
+# 2. Feature Engineering Stages
+stages:
+  - name: "data_type_router"
+    type: "data_type_router"
+    params:
+      text_col_hint: []   # no free-text columns yet
+
+  # Uncomment as processors are built:
+  # - name: "numeric_features"
+  #   type: "numerical_processor"
+  #   params:
+  #     columns: ["total_spend", "login_count"]
+  #     impute_strategy: "mean"
+  #
+  # - name: "cat_features"
+  #   type: "categorical_processor"
+  #   params:
+  #     columns: ["gender", "city"]
+  #     encoding: "one_hot"
+
+# 3. Validation Thresholds
+validation_thresholds:
+  max_null_pct: 10.0
+
+# 4. Online Store Specifics
+storage:
+  online:
+    key_prefix: "cust_beh"

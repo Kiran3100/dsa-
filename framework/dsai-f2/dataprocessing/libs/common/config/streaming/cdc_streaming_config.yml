@@ -1,0 +1,20 @@
+kafka:
+  bootstrap_servers: "localhost:9092"
+
+  # Topics named after: <server_name>.<database_name>.<table_name>
+  topics:
+    - "mysql-server.inventory.customers"
+    - "mysql-server.inventory.orders"
+
+  group_id: "dsai-cdc-consumer-local-test"
+  starting_offsets: "earliest" # Get all historical data first
+
+processing:
+  filter_operations: ["c", "u", "d", "r"] # Include 'r' for initial snapshot read
+  checkpoint_location: "./tmp/checkpoints/cdc/mysql-inventory"
+
+output:
+  mode: "append"
+  format: "console" # Use console for easy local testing
+  # format: "delta"
+  # path: "./data/cdc/mysql/inventory"

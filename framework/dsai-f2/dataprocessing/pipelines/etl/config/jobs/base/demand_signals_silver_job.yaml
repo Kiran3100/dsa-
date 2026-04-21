@@ -1,0 +1,53 @@
+job:
+  name: demand_signals_silver_job
+  tags: [silver, demand, orders, ga4]
+
+pipeline: silver_feature_pipeline
+engine: spark
+source_stage: multi_table_reader
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  target: raw_data_s3
+
+source:
+  tables:
+    - name: orders_df
+      delta_path: bronze/orders
+    - name: ga4_df
+      delta_path: bronze/ga4
+
+target:
+  connection: raw_data_s3
+  format: delta
+  path: silver/demand_signals
+
+stage_params:
+  cast_types:
+    orders_df:
+      order_id: string
+      sku_id: string
+      quantity: integer
+      order_date: date
+      revenue: double
+    ga4_df:
+      event_name: string
+      sku_id: string
+      session_id: string
+      event_timestamp: timestamp
+      user_pseudo_id: string
+
+  join_tables:
+    strategy: left
+    left: orders_df
+    right: ga4_df
+    on: sku_id
+    output_alias: demand_signals_df
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_feature_pipeline
+      source_system: demand_signals

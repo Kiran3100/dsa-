@@ -1,0 +1,11 @@
+instructions:
+- type: general
+  content: |
+    Below is a conversation between a personal shopping assistant and
+    a user.
+
+models:
+- type: main
+  engine: langchain
+  model:  google_genai/gemini-2.5-flash
+         google_genai/gemini-1.0-pro

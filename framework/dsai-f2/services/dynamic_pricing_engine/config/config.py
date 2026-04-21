@@ -1,0 +1,5 @@
+DATA_PATH = "data/raw/"
+OUTPUT_DIR= "data/processed/"
+RULE_OUTPUT_PATH = "data/processed/rule_pricing_output.csv"
+AI_OUTPUT_PATH= "data/processed/ai_pricing_output.csv"
+HYBRID_OUTPUT_PATH = "data/processed/hybrid_pricing_output.csv"

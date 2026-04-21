@@ -1,0 +1,95 @@
+fastapi==0.128.5
+uvicorn==0.40.0
+starlette==0.52.1
+
+# ===============================
+# Database Drivers and ORM
+# ===============================
+SQLAlchemy==2.0.46
+alembic==1.13.1
+ 
+# MySQL Drivers
+PyMySQL==1.1.2
+mysql-connector-python==8.2.0
+#mysqlclient==2.2.0
+ 
+# PostgreSQL Driver
+psycopg2-binary==2.9.9
+ 
+# Oracle Driver - Use oracledb instead (pure Python, no compilation needed)
+# oracledb is the new official Oracle Python driver (pure Python implementation)
+# pip install --upgrade oracledb
+oracledb>=2.0.0
+# Legacy cx_Oracle (optional - requires Oracle client libraries)
+# cx-Oracle==8.3.0
+ 
+# SQL Server Driver
+pyodbc==5.1.0
+#pymssql==2.2.8
+ 
+# MongoDB Driver
+pymongo==4.6.1
+
+
+# ===============================
+# Build Tools for cx_Oracle (if you want to use it)
+# ===============================
+# Uncomment these if you need to build cx_Oracle from source
+# setuptools>=59.0
+# wheel
+# build
+
+# ===============================
+# Logging and Monitoring
+# ===============================
+python-logging-loki
+opentelemetry-api==1.21.0
+opentelemetry-sdk==1.21.0
+
+# Authentication & Security
+python-jose==3.5.0
+passlib==1.7.4
+bcrypt==4.0.1
+ecdsa==0.19.1
+pyasn1==0.6.2
+rsa==4.9.1
+
+# Pydantic & Typing
+pydantic==2.12.5
+pydantic_core==2.41.5
+annotated-types==0.7.0
+typing_extensions==4.15.0
+typing-inspection==0.4.2
+pydantic-settings==2.7.1
+
+# Data & Utils
+numpy==2.4.1
+pandas==3.0.0
+python-dateutil==2.9.0.post0
+six==1.17.0
+tzdata==2025.3
+
+# Async & Networking
+anyio==4.12.1
+h11==0.16.0
+idna==3.11
+dnspython==2.8.0
+email-validator==2.3.0
+python-multipart
+requests
+
+# Cloud Storage
+boto3
+azure-identity
+azure-storage-blob
+google-cloud-storage
+
+# Kafka
+kafka-python
+
+# Misc
+click==8.3.1
+colorama==0.4.6
+greenlet==3.3.1
+pyyaml
+annotated-doc==0.0.4

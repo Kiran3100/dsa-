@@ -1,0 +1,8 @@
+{
+  "column": "stock_level",
+  "scaler_type": "minmax",
+  "params": {
+    "min": 0.0,
+    "max": 354.0
+  }
+}

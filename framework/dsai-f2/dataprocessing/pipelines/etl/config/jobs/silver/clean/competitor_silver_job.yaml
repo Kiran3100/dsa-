@@ -1,0 +1,108 @@
+# =============================================================
+# config/jobs/silver/clean/competitor_silver_job.yaml
+# -------------------------------------------------------------
+# Silver Clean job for competitor_pricing.json
+#
+# Actual bronze schema (confirmed from read_bronze output):
+#   ONE row in the table with:
+#     nextURL   string
+#     results   array<struct<id, name, my_position, summary>>
+#     ...audit cols...
+#
+#   summary is a StructType with FIXED site keys as fields:
+#     summary.`amazon.com`   struct<price:double, stock:boolean, total_price:double>
+#     summary.`bestbuy.com`  struct<price:double, stock:boolean, total_price:double>
+#     summary.`ebay.com`     struct<price:double, stock:boolean, total_price:double>
+#     summary.`target.com`   struct<price:double, stock:boolean, total_price:double>
+#     summary.`walmart.com`  struct<price:double, stock:boolean, total_price:double>
+#
+# competitor_parser stage handles:
+#   Step 1: explode results[] → one row per product
+#   Step 2: extract price from each site's struct field
+#   Step 3: find min price across all sites → competitor_price + competitor_name
+#   Step 4: build all_competitors_json string
+#
+# column_validator runs AFTER competitor_parser and validates
+# the OUTPUT columns from the parser.
+#
+# Output: s3a://silver/competitor_clean
+#   display_name          string   product name — join key to sku_clean
+#   competitor_price      double   minimum price across all sites
+#   competitor_name       string   site with the lowest price
+#   all_competitors_json  string   {"amazon.com":"85.43","walmart.com":"91.00"}
+# =============================================================
+
+job_name: competitor_silver_job
+
+connections_config: config/connections/connections.yaml
+
+connections:
+  - raw_data_s3
+  - silver_data_s3
+
+source:
+  connection: raw_data_s3
+  path: competitor
+  format: delta
+
+pipeline: silver_clean_pipeline
+
+# competitor_parser runs FIRST in pipeline (position 2 after bronze_reader)
+# handles both: explode results[] + parse summary struct
+transform_stage: competitor_parser
+
+target:
+  connection: silver_data_s3
+  path: competitor_clean
+  format: delta
+  write_options:
+    mode: overwrite
+    merge_schema: true
+
+stage_params:
+
+  competitor_parser:
+    results_col: results          # bronze column with the products array
+    name_col: name                # field inside each product struct
+    summary_col: summary          # struct field with site prices
+    sites:                        # must match actual struct field names in bronze
+      - amazon.com                # → _item.summary.`amazon.com`.price
+      - bestbuy.com               # → _item.summary.`bestbuy.com`.price
+      - ebay.com                  # → _item.summary.`ebay.com`.price
+      - target.com                # → _item.summary.`target.com`.price
+      - walmart.com               # → _item.summary.`walmart.com`.price
+
+  # Validates OUTPUT columns from competitor_parser, not raw bronze
+  column_validator:
+    required: [display_name, all_competitors_json]
+
+  column_alias_resolver: {}       # no aliases needed
+
+  rename_columns: {}              # no renames needed
+
+  cast_types: {}                  # competitor_parser outputs correct types already
+
+  null_handler_stage:
+    required_columns:
+      - display_name              # drop rows with no product name
+    bad_records_connection: silver_data_s3
+    bad_records_path: bad_records/competitor_clean
+
+  select_columns:
+    columns:
+      - display_name
+      - competitor_price
+      - competitor_name
+      - all_competitors_json
+
+  duplicate_removal:
+    subset:
+      - display_name              # one row per product name
+    keep: first
+
+  audit_columns:
+    columns:
+      ingestion_timestamp: current_timestamp
+      ingestion_date: current_date
+      pipeline_name: silver_clean_pipeline
+      source_system: competitor_silver

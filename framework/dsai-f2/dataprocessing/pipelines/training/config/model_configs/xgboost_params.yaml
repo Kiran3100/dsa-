@@ -1,0 +1,26 @@
+algorithm: "XGBoost"
+model_type: "regressor"
+
+# Core Hyperparameters
+model_params:
+  n_estimators: 1000           # Isko bada rakhein, early_stopping ise handle kar lega
+  learning_rate: 0.05          # Thoda kam (0.05-0.1) is better for accuracy
+  max_depth: 6                 # Standard depth
+  subsample: 0.8               # 80% data per tree (prevents overfitting)
+  colsample_bytree: 0.8        # 80% features per tree
+  
+  # Regularization (Bhai, ye model ko "shant" rakhta hai)
+  gamma: 0.1                   # Minimum loss reduction to split
+  reg_alpha: 0.1               # L1 regularization
+  reg_lambda: 1.0              # L2 regularization
+  
+  # Engine Settings
+  objective: "reg:squarederror"
+  tree_method: "hist"          # Fast histogram optimized
+  random_state: 42
+  verbosity: 1                 # 1 for info, 0 for silent
+
+# Training Control (Used in Trainer Stage)
+fit_params:
+  early_stopping_rounds: 50    # Agar 50 rounds tak score nahi badha, stop training
+  eval_metric: "rmse"

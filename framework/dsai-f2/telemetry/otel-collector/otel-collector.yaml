@@ -1,0 +1,49 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: "0.0.0.0:4317"   # was 127.0.0.1:4317
+      http:
+        endpoint: "0.0.0.0:4318"   # was 127.0.0.1:4318
+
+processors:
+  batch:
+
+exporters:
+  # send traces to Jaeger
+  otlp:
+    endpoint: "jaeger:4317"
+    tls:
+      insecure: true
+
+  # Prometheus metrics
+  prometheus:
+    endpoint: "0.0.0.0:8889"
+  
+  # Logs → Elasticsearch
+  elasticsearch:
+    endpoints: ["http://elasticsearch:9200"]
+    logs_index: "otel-logs"
+    mapping:
+      mode: ecs  
+    timeout: 30s
+    
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp]
+
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]
+
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [elasticsearch]

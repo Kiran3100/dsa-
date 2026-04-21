@@ -1,0 +1,46 @@
+version: "3.9"
+
+services:
+
+  pricing_app:
+    build: .
+    container_name: pricing_app
+    ports:
+      - "8000:8000"
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    depends_on:
+      - mlflow
+    volumes:
+      - .:/app
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.10.1
+    container_name: mlflow_server
+    ports:
+      - "5000:5000"
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:///mlflow.db
+      --default-artifact-root /mlflow/artifacts
+      --host 0.0.0.0
+      --port 5000
+      --serve-artifacts
+      --allowed-hosts '*'
+    volumes:
+      - mlflow_data:/mlflow
+  
+  http_file_server:
+    image: python:3.11-slim
+    container_name: http_file_server
+    # Map the internal port 8002 to your local machine's port 8002
+    ports:
+      - "8002:8002"
+    # Set the working directory to where your volume is mounted
+    working_dir: /app
+    command: python -m http.server 8002
+    volumes:
+        - .:/app
+
+volumes:
+  mlflow_data:

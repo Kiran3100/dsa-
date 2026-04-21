@@ -1,0 +1,11 @@
+[project]
+name = "dsai-fusion"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+dependencies = [
+    "pandas",
+    "openpyxl",
+    "setuptools",
+    "python-dotenv",
+]

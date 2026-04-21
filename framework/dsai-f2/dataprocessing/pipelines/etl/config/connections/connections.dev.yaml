@@ -1,0 +1,28 @@
+# ============================================================
+# connections.dev.yaml
+# Dev environment OVERRIDES — merged on top of connections.yaml
+# Only specify keys that differ from base.
+# ============================================================
+
+connections:
+
+  orders_db:
+    config:
+      url: "jdbc:postgresql://localhost:5432/orders_dev"
+
+  raw_data_s3:
+    config:
+      endpoint: "http://localhost:9878"      # local MinIO / Ozone
+
+  orders_kafka:
+    config:
+      bootstrap_servers_env: KAFKA_DEV_BOOTSTRAP_SERVERS
+      security_protocol: "PLAINTEXT"        # no auth in dev
+      # Remove SASL keys entirely in dev
+      sasl_mechanism: ~
+      sasl_username_env: ~
+      sasl_password_env: ~
+
+  payments_api:
+    config:
+      base_url: "https://sandbox.payments.io/v2"   # sandbox endpoint
